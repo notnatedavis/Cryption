@@ -65,14 +65,24 @@ export class FileHandler {
   _handle(file) {
     const isImage = file.type.startsWith('image/');
     const isVideo = file.type.startsWith('video/');
+    const isAudio =
+      file.type === 'audio/wav' ||
+      file.type === 'audio/x-wav' ||
+      file.type === 'audio/wave' ||
+      file.name.toLowerCase().endsWith('.wav');
 
-    if (!isImage && !isVideo) {
+    if (!isImage && !isVideo && !isAudio) {
       this.onFile({
-        error: 'Unsupported file type. Upload an image or video.',
+        error: 'Unsupported file type. Upload an image, video, or Cryption WAV.',
       });
       return;
     }
 
-    this.onFile({ file, type: isImage ? 'image' : 'video' });
+    let type;
+    if (isImage) type = 'image';
+    else if (isVideo) type = 'video';
+    else type = 'audio';
+
+    this.onFile({ file, type });
   }
 }

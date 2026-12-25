@@ -49,11 +49,17 @@ Cryption/
 │
 ├── js/
 │   ├── fileHandler.js
+│   ├── framing.js
 │   ├── grid.js
 │   ├── imageProcessor.js
 │   ├── main.js
+│   ├── modem.js
+│   ├── modem.worker.js
 │   ├── permutation.js
-│   └── videoProcessor.js
+│   ├── videoProcessor.js
+│   ├── wavDecoder.js
+│   └── wavEncoder.js
+│   
 │
 ├── .gitignore
 ├── index.html

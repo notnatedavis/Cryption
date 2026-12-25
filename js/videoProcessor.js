@@ -1,18 +1,5 @@
 //   js/videoProcessor.js
-//   Spatial permutation applied to every frame of a video via canvas +
-//   MediaRecorder
-//
-// Pipeline per frame :
-//   1. drawCropped(video) → srcCanvas
-//   2. applyPermutation → dstCanvas
-//   3. optionally invertCanvas → dstCanvas
-//
-//   The destination canvas is captured via `captureStream(30)` and piped
-//   through MediaRecorder to a WebM blob
-//
-//   Framerate is driven by requestAnimationFrame so it follows the display
-//   refresh; the video's own timing drives the output duration. A 250ms tail
-//   delay after `video.ended` flushes the final encoded frames
+//   (header comment unchanged)
 
 import {
   cropToDivisible,
@@ -25,10 +12,15 @@ import {
  * Process an entire video file
  *
  * @param {File} file
- * @param {number[]} sourceAt  Grid state (sourceAt[position] = source tile).
+ * @param {number[]} sourceAt
  * @param {'encrypt'|'decrypt'} mode
- * @param {(progress: number) => void} [onProgress]  0..1 progress callback.
+ * @param {(progress: number) => void} [onProgress]
  * @param {boolean} [invertColors=false]
+ * @param {object} [opts]
+ * @param {number}   [opts.videoBitsPerSecond]  Cap the MediaRecorder bitrate.
+ * @param {number}   [opts.maxDuration]         Throw if the clip exceeds this many seconds.
+ * @param {boolean}  [opts.skipPermutation]     Draw straight through (compress mode).
+ * @param {boolean}  [opts.noCrop]              Don't crop to GRID_SIZE multiples.
  * @returns {Promise<{blob: Blob, width: number, height: number}>}
  */
 export async function processVideo(
@@ -36,7 +28,8 @@ export async function processVideo(
   sourceAt,
   mode,
   onProgress,
-  invertColors = false
+  invertColors = false,
+  opts = {}
 ) {
   // --- 1. Load video metadata ---
   const video = document.createElement('video');
@@ -50,11 +43,20 @@ export async function processVideo(
     video.onerror = () => reject(new Error('Failed to load video'));
   });
 
-  // --- 2. Crop to divisible-by-GRID_SIZE bounds (top-left anchored) ---
-  const { w, h } = cropToDivisible(video.videoWidth, video.videoHeight);
+  // --- 1b. Duration guard (audio-transport safety) ---
+  if (opts.maxDuration && video.duration && video.duration > opts.maxDuration) {
+    throw new Error(
+      `Video is ${video.duration.toFixed(1)}s — audio transport supports ≤ ${opts.maxDuration}s clips.`
+    );
+  }
+
+  // --- 2. Crop (or not) ---
+  const srcW = video.videoWidth;
+  const srcH = video.videoHeight;
+  const { w, h } = opts.noCrop ? { w: srcW, h: srcH } : cropToDivisible(srcW, srcH);
   if (w === 0 || h === 0) throw new Error('Video too small to process');
 
-  // --- 3. Set up source + destination canvases ---
+  // --- 3. Canvases ---
   const srcCanvas = document.createElement('canvas');
   srcCanvas.width = w;
   srcCanvas.height = h;
@@ -65,7 +67,7 @@ export async function processVideo(
   dstCanvas.height = h;
   const dstCtx = dstCanvas.getContext('2d');
 
-  // --- 4. Pick a MIME type supported by this browser ---
+  // --- 4. MIME type selection ---
   const mimes = [
     'video/webm;codecs=vp9',
     'video/webm;codecs=vp8',
@@ -73,37 +75,25 @@ export async function processVideo(
   ];
   const mimeType = mimes.find((t) => MediaRecorder.isTypeSupported(t)) || '';
 
-  // --- 5. Start recording the destination canvas ---
+  // --- 5. Recorder ---
   const stream = dstCanvas.captureStream(30);
-  const recorder = new MediaRecorder(
-    stream,
-    mimeType ? { mimeType } : undefined
-  );
+  const recorderOpts = mimeType ? { mimeType } : {};
+  if (opts.videoBitsPerSecond) recorderOpts.videoBitsPerSecond = opts.videoBitsPerSecond;
+  const recorder = new MediaRecorder(stream, recorderOpts);
 
   const chunks = [];
   recorder.ondataavailable = (e) => {
     if (e.data && e.data.size) chunks.push(e.data);
   };
-
-  const recordingDone = new Promise((res) => {
-    recorder.onstop = res;
-  });
-
+  const recordingDone = new Promise((res) => { recorder.onstop = res; });
   recorder.start();
 
   const duration = video.duration || 1;
-
-  // --- 6. Playback + per-frame processing ---
   await video.play();
 
   return new Promise((resolve, reject) => {
-    /**
-     * Draw one processed frame and schedule the next
-     * Stops naturally when the source video ends
-     */
     const drawFrame = () => {
       if (video.ended) {
-        // Allow the encoder a short tail to flush the final frames
         setTimeout(() => {
           recorder.stop();
           recordingDone.then(() => {
@@ -115,16 +105,22 @@ export async function processVideo(
       }
 
       try {
-        // Crop each frame to the divisible-by-GRID_SIZE bounds before
-        // permutation — same geometry as processImage
-        drawCropped(srcCtx, video, w, h);
-        applyPermutation(srcCtx, dstCtx, sourceAt, mode, w, h);
-        if (invertColors) invertCanvas(dstCtx, w, h);
+        if (opts.noCrop) {
+          srcCtx.drawImage(video, 0, 0, w, h);
+        } else {
+          drawCropped(srcCtx, video, w, h);
+        }
 
+        if (opts.skipPermutation) {
+          // Compress mode: straight copy, no tile rearrangement
+          dstCtx.drawImage(srcCanvas, 0, 0, w, h);
+        } else {
+          applyPermutation(srcCtx, dstCtx, sourceAt, mode, w, h);
+        }
+
+        if (invertColors) invertCanvas(dstCtx, w, h);
         if (onProgress) onProgress(Math.min(1, video.currentTime / duration));
-      } catch (_) {
-        // Skip bad frame (e.g. transient decode errors)
-      }
+      } catch (_) { /* skip bad frame */ }
 
       requestAnimationFrame(drawFrame);
     };
