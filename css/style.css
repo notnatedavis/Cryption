@@ -1,0 +1,330 @@
+/*   css/style.css
+ * 
+ *   Dark-theme UI for Cryption
+ *
+ * Structure (top → bottom) :
+ *   1.  Root variables + reset
+ *   2.  App shell
+ *   3.  Header (brand + mode toggle)
+ *   4.  Main two-column layout
+ *   5.  Grid panel
+ *   6.  Upload panel (drop zone, file info, preview)
+ *   7.  Footer (primary actions)
+ *   8.  Generic button styles
+ *   9.  Responsive breakpoints
+ */
+
+/* 1. ROOT VARIABLES + RESET */
+:root {
+  --bg:       #0f1115;
+  --panel:    #181c24;
+  --panel-2:  #222836;
+  --text:     #e8eef7;
+  --muted:    #8b95a7;
+  --accent:   #4f8cff;
+  --accent-2: #38d39f;
+  --danger:   #ff5c5c;
+  --border:   #2a3240;
+  --radius:   10px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+/* 2. APP SHELL */
+
+#app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+/* 3. HEADER */
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 1rem;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  letter-spacing: 0.02em;
+}
+
+header p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* --- Mode toggle (pill-shaped segment control) --- */
+.mode-toggle {
+  display: flex;
+  gap: 0.25rem;
+  background: var(--panel-2);
+  padding: 0.25rem;
+  border-radius: 999px;
+}
+
+.mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 0.6rem 1.4rem;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+  transition: all 0.2s;
+}
+
+.mode-btn:hover  { color: var(--text); }
+.mode-btn.active { background: var(--accent); color: #fff; }
+
+/* 4. MAIN TWO-COLUMN LAYOUT */
+
+main {
+  display: grid;
+  /* Grid panel sizes to its content (`auto`); File panel can shrink to 0
+     (prioritizing the grid on narrow viewports) but is capped at 50% of
+     the page width on wide viewports. */
+  grid-template-columns: auto minmax(0, 50%);
+  gap: 1rem;
+  flex: 1;
+}
+
+section {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  overflow: hidden;
+}
+
+section h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0 0 1rem;
+}
+
+/* 5. GRID PANEL */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  background: var(--panel-2);
+  padding: 8px;
+  border-radius: var(--radius);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.grid-cell {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'SF Mono', Monaco, monospace;
+  font-size: 1.1rem;
+  font-weight: 600;
+  transition: all 0.15s;
+  padding: 0;
+}
+
+.grid-cell:hover {
+  border-color: var(--accent);
+  background: var(--panel-2);
+}
+
+.grid-cell.selected {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+  transform: scale(1.05);
+  box-shadow: 0 0 0 2px rgba(79, 140, 255, 0.4);
+}
+
+/* Top-left tiny label showing destination position index */
+.grid-cell .pos-label {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 0.55rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.grid-cell.selected .pos-label { color: rgba(255, 255, 255, 0.7); }
+
+.grid-actions {
+  margin-top: 1rem;
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* 6. UPLOAD PANEL */
+
+.drop-zone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 2rem;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.drop-zone:hover,
+.drop-zone.dragover {
+  border-color: var(--accent);
+  background: rgba(79, 140, 255, 0.05);
+  color: var(--text);
+}
+
+.file-info {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--panel-2);
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-family: 'SF Mono', Monaco, monospace;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.preview {
+  margin-top: 1rem;
+  text-align: center;
+}
+
+#preview-canvas {
+  max-width: 100%;
+  max-height: 500px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  display: none; /* toggled visible by main.js */
+}
+
+.preview video {
+  max-width: 100%;
+  max-height: 500px;
+  border-radius: 8px;
+  background: black;
+}
+
+.error-message {
+  color: var(--danger);
+  font-size: 0.9rem;
+  margin: 0.5rem 0 0;
+  min-height: 1.2em; /* reserve space to prevent layout jump */
+}
+
+/* 7. FOOTER */
+
+footer {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  padding: 1.25rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-top: 1rem;
+}
+
+/* 8. GENERIC BUTTON STYLES */
+
+button {
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 0.75rem 2rem;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+/* Primary action — Process */
+#process-btn {
+  background: var(--accent);
+  color: #fff;
+  min-width: 200px;
+}
+
+#process-btn:hover:not(:disabled) { background: #3d7ce8; }
+
+#process-btn:disabled,
+#download-btn:disabled {
+  background: var(--panel-2);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+/* Secondary primary action — Download */
+#download-btn {
+  background: var(--accent-2);
+  color: #0a1f16;
+}
+
+#download-btn:hover:not(:disabled) { background: #2ebd8a; }
+
+/* Inline utility buttons */
+.secondary-btn {
+  background: var(--panel-2);
+  color: var(--text);
+  padding: 0.5rem 1rem;
+  font-size: 0.85rem;
+}
+
+.secondary-btn:hover:not(:disabled) { background: #2c3444; }
+.secondary-btn:disabled             { color: var(--muted); cursor: not-allowed; }
+.secondary-btn.active               { background: var(--accent); color: #fff; }
+
+/* 9. RESPONSIVE */
+
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; }
+
+  .grid-cell {
+    width: 40px;
+    height: 40px;
+    font-size: 0.9rem;
+  }
+
+  header h1 { font-size: 1.3rem; }
+}

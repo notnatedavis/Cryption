@@ -1,0 +1,24 @@
+{
+  "name": "Cryption",
+  "version": "1.0.0",
+  "description": "Browser-based spatial grid permutation tool for images and video",
+  "type": "module",
+  "homepage": "https://notnatedavis.github.io/Cryption/",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "deploy": "gh-pages -d dist"
+  },
+  "devDependencies": {
+    "vite": "^5.2.0",
+    "gh-pages": "^6.1.0"
+  },
+  "keywords": ["image", "video", "grid", "permutation", "cryption"],
+  "author": "notnatedavis",
+  "license": "N/A",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/notnatedavis/Cryption/"
+  }
+}
