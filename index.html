@@ -27,12 +27,16 @@
                 title="Re-encode for smaller file size — no permutation applied">
           Compress
         </button>
+        <button id="mode-transcript" class="mode-btn" data-mode="transcript"
+                title="Pixel-to-text transcription for images and video frames">
+          Transcript
+        </button>
       </div>
     </header>
 
     <main>
 
-      <!-- Grid panel: hidden in compress mode -->
+      <!-- Grid panel: hidden in compress and transcript modes -->
       <section class="grid-panel" id="grid-panel">
         <h2>Permutation Grid</h2>
         <p class="hint" id="grid-hint">
@@ -59,15 +63,32 @@
             Invert Colors
           </button>
         </div>
+      
+      <!-- Value distortion — companion to Invert Colors -->
+        <div class="distortion-controls" id="distortion-controls"
+             style="display:flex;align-items:center;gap:8px;margin-top:12px;">
+          <label for="distortion-type">Distortion:</label>
+          <select id="distortion-type">
+            <option value="none">None</option>
+            <option value="xor">XOR Mask</option>
+            <option value="nibbleSwap">Nibble Swap</option>
+            <option value="bitReverse">Bit Reverse</option>
+            <option value="addMod">Add mod 256</option>
+            <option value="mulMod">Multiply mod 256</option>
+          </select>
+          <input type="number" id="distortion-amount"
+                 min="0" max="255" step="1" value="0"
+                 style="display:none;width:80px;" />
+        </div>
       </section>
 
       <section class="upload-panel">
         <h2>File</h2>
 
         <div id="drop-zone" class="drop-zone">
-          <p>Drop image / video / WAV here</p>
+          <p>Drop image / video / WAV / .txt here</p>
           <input type="file" id="file-input"
-                 accept="image/*,video/*,audio/wav,.wav" hidden />
+                 accept="image/*,video/*,audio/wav,.wav,.txt" hidden />
         </div>
 
         <!-- Compress controls: visible only in compress mode -->
@@ -77,6 +98,26 @@
           </label>
           <input type="range" id="compress-quality"
                  min="50" max="100" step="5" value="85" />
+
+          <!-- Original vs estimated output size -->
+          <div class="size-estimate" id="size-estimate"
+               style="display:flex;gap:16px;margin-top:8px;font-size:0.9em;">
+            <span>Original: <strong id="orig-size">—</strong></span>
+            <span>Estimated: <strong id="est-size">—</strong></span>
+          </div>
+        </div>
+
+        <!-- Transcript controls: visible only in transcript mode -->
+        <div id="transcript-controls" class="transcript-controls"
+             style="display:none;">
+          <button id="transcript-folder-btn" class="secondary-btn">
+            Select Frame Folder
+          </button>
+          <input type="file" id="transcript-folder-input"
+                 webkitdirectory multiple hidden />
+          <p class="hint" id="transcript-hint" style="margin-top:8px;">
+            Upload a .txt, image, or video — or select a folder of frame .txt files.
+          </p>
         </div>
 
         <div id="file-info" class="file-info" style="display:none;"></div>
@@ -90,7 +131,7 @@
 
     <footer>
       <!-- Output format: Image / Video / Audio -->
-      <div class="output-format"
+      <div class="output-format" id="output-format"
            style="display:inline-flex;align-items:center;gap:6px;">
         <span style="font-size:0.85em;opacity:0.7;">Output:</span>
         <button id="output-image" class="mode-btn active" data-format="image"

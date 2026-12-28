@@ -1,4 +1,4 @@
-//   js/wavEncoder.js
+//   js/core/wavEncoder.js
 //   Int16 PCM samples → RIFF/WAVE Blob (mono, 16-bit)
 
 /**

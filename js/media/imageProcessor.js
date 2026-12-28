@@ -1,4 +1,4 @@
-//   js/imageProcessor.js
+//   js/media/imageProcessor.js
 //   Spatial permutation applied to image data via canvas
 //
 // Pipeline (encrypt) :
@@ -10,7 +10,8 @@
 //   Because invert is an involution and commutes with the per-tile copy,
 //   the whole pipeline round-trips under mode flip.
 
-import { GRID_SIZE, TOTAL_CELLS } from './permutation.js';
+import { GRID_SIZE, TOTAL_CELLS } from '@/core/permutation.js';
+import { loadImage } from './helpers.js';
 
 /**
  * Snap (w, h) down to the nearest multiple of GRID_SIZE
@@ -159,19 +160,4 @@ export async function processImage(file, sourceAt, mode, invertColors = false) {
   if (invertColors) invertCanvas(dstCtx, w, h);
 
   return { canvas: dstCanvas, width: w, height: h };
-}
-
-/**
- * Load a File into an HTMLImageElement
- * 
- * @param {File} file
- * @returns {Promise<HTMLImageElement>}
- */
-function loadImage(file) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Failed to load image'));
-    img.src = URL.createObjectURL(file);
-  });
 }

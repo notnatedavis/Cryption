@@ -1,4 +1,4 @@
-//   js/permutation.js
+//   js/core/permutation.js
 //   Constants and helpers for the spatial permutation
 //
 // Terminology :

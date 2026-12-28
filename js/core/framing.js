@@ -1,15 +1,23 @@
-//   js/framing.js
-//   Frame layout:
+//   js/core/framing.js
+//   Frame layout (v2 — writes are always v2):
+//     [magic "CRYP" 4B][version 1B][flags 1B][distType 1B][distAmount 1B]
+//     [payload length 4B LE][payload N][CRC32(payload) 4B LE]
+//
+//   v1 layout (read-only — older files still decode):
 //     [magic "CRYP" 4B][version 1B][flags 1B][payload length 4B LE]
 //     [payload N][CRC32(payload) 4B LE]
 //
 //   flags bit 0 = invertColors was used during encoding
-//   Overhead = 14 bytes.
+//   v2 overhead = 16 bytes (v1 overhead = 14 bytes)
+
+import { DISTORTION_CODE, CODE_TO_DISTORTION } from './distortion.js';
 
 const MAGIC   = [0x43, 0x52, 0x59, 0x50]; // "CRYP"
-const VERSION = 1;
-const HEADER_LEN  = 4 + 1 + 1 + 4; // 10
-const TRAILER_LEN = 4;
+const VERSION_1 = 1;
+const VERSION_2 = 2;
+const HEADER_LEN_V1 = 10;  // 4 + 1 + 1 + 4
+const HEADER_LEN_V2 = 12;  // 4 + 1 + 1 + 1 + 1 + 4
+const TRAILER_LEN   = 4;
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -21,7 +29,12 @@ const CRC_TABLE = (() => {
   return t;
 })();
 
-function crc32(bytes) {
+/**
+ * CRC32 over a byte array. Exported so the transcript ZIP writer can reuse it.
+ * @param {Uint8Array} bytes
+ * @returns {number}
+ */
+export function crc32(bytes) {
   let c = 0xFFFFFFFF;
   for (let i = 0; i < bytes.length; i++) {
     c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
@@ -30,32 +43,45 @@ function crc32(bytes) {
 }
 
 /**
+ * Pack a payload into a v2 frame.
+ *
  * @param {Uint8Array} payload
- * @param {{invertColors?: boolean}} [opts]
+ * @param {object} [opts]
+ * @param {boolean} [opts.invertColors=false]
+ * @param {{type: string, amount: number}} [opts.distortion]
  * @returns {Uint8Array}
  */
 export function packFrame(payload, opts = {}) {
-  const total = HEADER_LEN + payload.length + TRAILER_LEN;
+  const distType   = opts.distortion?.type ?? 'none';
+  const distAmount = opts.distortion?.amount ?? 0;
+  const distCode   = DISTORTION_CODE[distType] ?? 0;
+
+  const total = HEADER_LEN_V2 + payload.length + TRAILER_LEN;
   const out = new Uint8Array(total);
   const view = new DataView(out.buffer);
 
   out.set(MAGIC, 0);
-  out[4] = VERSION;
+  out[4] = VERSION_2;
   out[5] = opts.invertColors ? 0x01 : 0x00;
-  view.setUint32(6, payload.length, true);
-  out.set(payload, HEADER_LEN);
-  view.setUint32(HEADER_LEN + payload.length, crc32(payload), true);
+  out[6] = distCode;
+  out[7] = distAmount & 0xFF;
+  view.setUint32(8, payload.length, true);
+  out.set(payload, HEADER_LEN_V2);
+  view.setUint32(HEADER_LEN_V2 + payload.length, crc32(payload), true);
 
   return out;
 }
 
 /**
+ * Unpack a frame. Accepts both v1 and v2 layouts.
+ *
  * @param {Uint8Array} bytes
- * @returns {{valid: true, payload: Uint8Array, invertColors: boolean}
+ * @returns {{valid: true, payload: Uint8Array, invertColors: boolean,
+ *            distortion: {type: string, amount: number}}
  *          |{valid: false, error: string}}
  */
 export function unpackFrame(bytes) {
-  if (bytes.length < HEADER_LEN + TRAILER_LEN) {
+  if (bytes.length < HEADER_LEN_V1 + TRAILER_LEN) {
     return { valid: false, error: 'Frame too short' };
   }
   for (let i = 0; i < 4; i++) {
@@ -63,27 +89,48 @@ export function unpackFrame(bytes) {
       return { valid: false, error: 'Invalid magic — not a Cryption audio file' };
     }
   }
+
   const version = bytes[4];
-  if (version !== VERSION) {
+  if (version !== VERSION_1 && version !== VERSION_2) {
     return { valid: false, error: `Unsupported version ${version}` };
   }
-  const flags = bytes[5];
-  const len   = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-    .getUint32(6, true);
 
-  if (len + HEADER_LEN + TRAILER_LEN > bytes.length) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let headerLen, flags, payloadLen, distType, distAmount;
+
+  if (version === VERSION_1) {
+    // v1: no distortion fields
+    headerLen = HEADER_LEN_V1;
+    flags = bytes[5];
+    payloadLen = view.getUint32(6, true);
+    distType = 'none';
+    distAmount = 0;
+  } else {
+    // v2: distortion fields present
+    headerLen = HEADER_LEN_V2;
+    flags = bytes[5];
+    distType = CODE_TO_DISTORTION[bytes[6]] ?? 'none';
+    distAmount = bytes[7];
+    payloadLen = view.getUint32(8, true);
+  }
+
+  if (payloadLen + headerLen + TRAILER_LEN > bytes.length) {
     return { valid: false, error: 'Truncated payload' };
   }
 
-  const payload     = bytes.slice(HEADER_LEN, HEADER_LEN + len);
-  const expectedCrc = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-    .getUint32(HEADER_LEN + len, true);
+  const payload = bytes.slice(headerLen, headerLen + payloadLen);
+  const expectedCrc = view.getUint32(headerLen + payloadLen, true);
 
   if (expectedCrc !== crc32(payload)) {
     return { valid: false, error: 'CRC mismatch — audio corrupted' };
   }
 
-  return { valid: true, payload, invertColors: (flags & 0x01) !== 0 };
+  return {
+    valid: true,
+    payload,
+    invertColors: (flags & 0x01) !== 0,
+    distortion: { type: distType, amount: distAmount },
+  };
 }
 
 /**
@@ -135,7 +182,7 @@ export function detectPayloadType(bytes) {
 
 /**
  * Return the MIME type for a recognised image payload
- * 
+ *
  * @param {Uint8Array} bytes
  * @returns {string}
  */

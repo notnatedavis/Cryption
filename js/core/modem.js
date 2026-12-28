@@ -1,4 +1,4 @@
-//   js/modem.js
+//   js/core/modem.js
 //   4-FSK modem for audio transport of byte payloads
 //
 //   Parameters:

@@ -1,4 +1,4 @@
-//   js/wavDecoder.js
+//   js/core/wavDecoder.js
 //   Parse a 16-bit mono PCM WAV → Int16Array of samples
 
 /**
