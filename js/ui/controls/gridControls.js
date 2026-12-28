@@ -5,9 +5,14 @@
 //
 //   Clipboard format is `perm` (source → target). The grid displays `sourceAt`
 //   (position → source) — the two are inverses, so copy/paste translate.
+//
+//   Distortion UI (type toggle group + amount slider) lives in
+//   distortionControls.js. Paste can load a distortion payload alongside the
+//   permutation, so this module calls `refreshDistortionControls()` after
+//   applying a paste to keep the distortion controls in sync.
 
 import { els, flashButton } from '@/ui/elements.js';
-import { distortionNeedsAmount, isDistortionType } from '@/core/distortion.js';
+import { isDistortionType } from '@/core/distortion.js';
 import { state } from '@/app/state.js';
 import {
   DEFAULT_SOURCE_AT,
@@ -18,6 +23,10 @@ import {
 } from '@/core/permutation.js';
 import { Grid } from '@/ui/grid.js';
 import { refreshPreviewFromState } from '@/app/preview.js';
+import {
+  refreshDistortionControls,
+  clampDistortionAmount,
+} from './distortionControls.js';
 
 let gridInstance = null;
 
@@ -52,25 +61,6 @@ export function initGridControls() {
     state.invalidate();
     refreshPreviewFromState();
   });
-
-  // — Value distortion — companion to Invert Colors
-  els.distortionType.addEventListener('change', () => {
-    const type = els.distortionType.value;
-    state.distortion.type = type;
-    syncDistortionAmountInput(type);
-    state.invalidate();
-    refreshPreviewFromState();
-  });
-
-  els.distortionAmount.addEventListener('input', () => {
-    const amount = parseInt(els.distortionAmount.value, 10) || 0;
-    state.distortion.amount = clampAmount(amount);
-    els.distortionAmount.value = String(state.distortion.amount);
-    state.invalidate();
-    refreshPreviewFromState();
-  });
-
-  syncDistortionAmountInput(state.distortion.type);
 
   els.copyPermBtn.addEventListener('click', onCopy);
   els.pastePermBtn.addEventListener('click', onPaste);
@@ -117,8 +107,6 @@ async function onPaste() {
       }
       setFromPerm(data);
       state.distortion = { type: 'none', amount: 0 };
-      syncDistortionAmountInput('none');
-      els.distortionType.value = 'none';
     }
     // v2: { perm, distortion }
     else if (data && typeof data === 'object' && isValidPermutation(data.perm)) {
@@ -127,14 +115,10 @@ async function onPaste() {
       if (d && isDistortionType(d.type)) {
         state.distortion = {
           type: d.type,
-          amount: Number.isInteger(d.amount) ? clampAmount(d.amount) : 0,
+          amount: Number.isInteger(d.amount) ? clampDistortionAmount(d.amount) : 0,
         };
-        els.distortionType.value = d.type;
-        syncDistortionAmountInput(d.type);
       } else {
         state.distortion = { type: 'none', amount: 0 };
-        els.distortionType.value = 'none';
-        syncDistortionAmountInput('none');
       }
     } else {
       flashButton(els.pastePermBtn, 'Invalid payload');
@@ -145,36 +129,10 @@ async function onPaste() {
     gridInstance.render();
     state.invalidate();
     refreshResetBtn();
+    refreshDistortionControls();
     refreshPreviewFromState();
     flashButton(els.pastePermBtn, 'Loaded');
   } catch {
     flashButton(els.pastePermBtn, 'Paste failed');
   }
-}
-
-function syncDistortionAmountInput(type) {
-  const needs = distortionNeedsAmount(type);
-  els.distortionAmount.style.display = needs ? '' : 'none';
-  if (!needs) return;
-
-  // mulMod requires an odd amount in 1..255 — constrain the widget
-  if (type === 'mulMod') {
-    els.distortionAmount.min = '1';
-    els.distortionAmount.max = '255';
-    els.distortionAmount.step = '2';
-    if (state.distortion.amount === 0 || state.distortion.amount % 2 === 0) {
-      state.distortion.amount = 3;          // safe default
-      els.distortionAmount.value = '3';
-    }
-  } else {
-    els.distortionAmount.min = '0';
-    els.distortionAmount.max = '255';
-    els.distortionAmount.step = '1';
-  }
-  els.distortionAmount.value = String(state.distortion.amount);
-}
-
-function clampAmount(n) {
-  if (!Number.isInteger(n)) n = Math.round(n);
-  return Math.max(0, Math.min(255, n));
 }

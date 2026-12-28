@@ -60,6 +60,7 @@ Cryption/
 │   │   │   └── transcript.js
 │   │   │
 │   │   ├── download.js
+│   │   ├── log.js
 │   │   ├── modemClient.js
 │   │   ├── preview.js
 │   │   └── state.js
@@ -81,13 +82,15 @@ Cryption/
 │   ├── ui/
 │   │   ├── controls/
 │   │   │   ├── compressControls.js
+│   │   │   ├── distortionControls.js
 │   │   │   ├── fileControls.js
 │   │   │   ├── gridControls.js
 │   │   │   └── modeControls.js
 │   │   │
 │   │   ├── elements.js
 │   │   ├── fileHandler.js
-│   │   └── grid.js
+│   │   ├── grid.js
+│   │   └── progress.js
 │   │
 │   ├── workers/
 │   │   └── modem.worker.js

@@ -16,6 +16,8 @@
 //   Audio encode ALWAYS encrypts; audio decode ALWAYS decrypts. The audio
 //   transport is a symmetric wrapper — direction is determined by the input,
 //   not by the user's mode toggle
+//
+//   Video paths show the footer progress bar (via processVideo's onProgress).
 
 import { state } from '@/app/state.js';
 import { els } from '@/ui/elements.js';
@@ -25,6 +27,7 @@ import { packFrame, unpackFrame, detectPayloadType } from '@/core/framing.js';
 import { modemEncode, modemDecode } from '@/app/modemClient.js';
 import { processImage } from '@/media/imageProcessor.js';
 import { processVideo } from '@/media/videoProcessor.js';
+import { showProgress, updateProgress, hideProgress } from '@/ui/progress.js';
 
 const AUDIO_PAYLOAD_LIMIT = 5 * 1024 * 1024; // 5 MB
 
@@ -44,12 +47,18 @@ export async function runAudioEncode() {
       asJpeg: false,
     });
   } else if (state.fileType === 'video') {
-    payload = await processVideo(state.file, {
-      sourceAt: state.grid,
-      mode: 'encrypt',
-      invertColors: state.invertColors,
-      distortion: state.distortion,
-    });
+    showProgress(0);
+    try {
+      payload = await processVideo(state.file, {
+        sourceAt: state.grid,
+        mode: 'encrypt',
+        invertColors: state.invertColors,
+        distortion: state.distortion,
+        onProgress: updateProgress,
+      });
+    } finally {
+      hideProgress();
+    }
   } else {
     throw new Error(`Audio output requires an image or video input (got ${state.fileType})`);
   }
@@ -111,7 +120,12 @@ export async function runAudioDecode() {
     outBlob = await processImage(payloadBlob, opts);
     ext = 'png';
   } else {
-    outBlob = await processVideo(payloadBlob, opts);
+    showProgress(0);
+    try {
+      outBlob = await processVideo(payloadBlob, { ...opts, onProgress: updateProgress });
+    } finally {
+      hideProgress();
+    }
     ext = 'webm';
   }
 
@@ -121,5 +135,5 @@ export async function runAudioDecode() {
 
 function makeName(ext) {
   const base = (state.file?.name || 'output').replace(/\.[^.]+$/, '');
-  return `${base}_cryption.${ext}`;
+  return `${base}.${ext}`;
 }

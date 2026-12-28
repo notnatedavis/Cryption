@@ -8,6 +8,9 @@
 //     image input + video output                → stillFrameVideo → WebM
 //     image input + image output                → processImage → PNG / JPEG
 //     video input + image or video output       → processVideo → WebM
+//
+//   Video processing shows the footer progress bar; the bar is hidden in a
+//   finally block so it never lingers after an error.
 
 import { state } from '@/app/state.js';
 import { els, showError } from '@/ui/elements.js';
@@ -15,6 +18,7 @@ import { processImage } from '@/media/imageProcessor.js';
 import { processVideo, stillFrameVideo } from '@/media/videoProcessor.js';
 import { runAudioEncode, runAudioDecode } from './audio.js';
 import { runTranscript } from './transcript.js';
+import { showProgress, updateProgress, hideProgress } from '@/ui/progress.js';
 
 export function initProcess() {
   els.processBtn.addEventListener('click', onProcess);
@@ -93,17 +97,23 @@ async function processImageInput() {
 }
 
 async function processVideoInput() {
-  const blob = await processVideo(state.file, {
-    sourceAt: state.grid,
-    mode: state.mode,
-    invertColors: state.invertColors,
-    distortion: state.distortion,
-  });
-  setResult(blob, 'webm');
+  showProgress(0);
+  try {
+    const blob = await processVideo(state.file, {
+      sourceAt: state.grid,
+      mode: state.mode,
+      invertColors: state.invertColors,
+      distortion: state.distortion,
+      onProgress: updateProgress,
+    });
+    setResult(blob, 'webm');
+  } finally {
+    hideProgress();
+  }
 }
 
 function setResult(blob, ext) {
   const base = (state.file?.name || 'output').replace(/\.[^.]+$/, '');
-  state.result = { blob, filename: `${base}_cryption.${ext}` };
+  state.result = { blob, filename: `${base}.${ext}` };
   els.downloadBtn.disabled = false;
 }

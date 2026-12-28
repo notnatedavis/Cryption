@@ -1,16 +1,22 @@
 //   js/media/imageProcessor.js
 //   Spatial permutation applied to image data via canvas
 //
-// Pipeline (encrypt) :
-//   1. draw source → srcCanvas (cropped to divisible-by-GRID_SIZE bounds)
-//   2. applyPermutation → dstCanvas (per-tile copy)
-//   3. optionally invertCanvas → dstCanvas
+//   Pipeline :
+//     1. draw source → srcCanvas (cropped to divisible-by-GRID_SIZE bounds)
+//     2. applyPermutation (encrypt / decrypt only) → dstCanvas
+//     3. applyValueTransforms (invertColors + distortion) → dstCanvas
+//     4. encode dstCanvas → Blob (PNG, or JPEG when asJpeg is set)
 //
-//   Pipeline (decrypt) is the mirror: same grid, opposite direction.
-//   Because invert is an involution and commutes with the per-tile copy,
-//   the whole pipeline round-trips under mode flip.
+//   Returns a Blob — matches the pipeline contract for processImage.
+//   Compress / none mode skips permutation but still honours invert +
+//   distortion, consistent with the preview pipeline in app/preview.js.
 
-import { GRID_SIZE, TOTAL_CELLS } from '@/core/permutation.js';
+import {
+  GRID_SIZE,
+  TOTAL_CELLS,
+  DEFAULT_SOURCE_AT,
+} from '@/core/permutation.js';
+import { applyValueTransforms } from '@/core/distortion.js';
 import { loadImage } from './helpers.js';
 
 /**
@@ -108,6 +114,9 @@ export function applyPermutation(srcCtx, dstCtx, sourceAt, mode, w, h) {
  * Commutes with applyPermutation (per-pixel vs per-tile), so the
  * invert+permute pipeline round-trips under mode flip with the same grid
  *
+ * Kept exported as a standalone utility — the live pipeline now routes
+ * invert through applyValueTransforms alongside distortion
+ *
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} w
  * @param {number} h
@@ -127,15 +136,28 @@ export function invertCanvas(ctx, w, h) {
 }
 
 /**
- * Process a single image file
+ * Process a single image file — permutation + value transforms + encode
  *
- * @param {File} file
- * @param {number[]} sourceAt  Grid state (sourceAt[position] = source tile).
- * @param {'encrypt'|'decrypt'} mode
- * @param {boolean} [invertColors=false]
- * @returns {Promise<{canvas: HTMLCanvasElement, width: number, height: number}>}
+ * @param {Blob} file
+ * @param {object} [opts]
+ * @param {number[]} [opts.sourceAt]        Grid state (sourceAt[position] = source tile).
+ * @param {'encrypt'|'decrypt'|'compress'|'none'} [opts.mode]
+ * @param {boolean} [opts.invertColors]
+ * @param {{type: string, amount: number}} [opts.distortion]
+ * @param {number} [opts.quality]           0–100 (only used when asJpeg is true)
+ * @param {boolean} [opts.asJpeg]           Encode as JPEG instead of PNG
+ * @returns {Promise<Blob>}
  */
-export async function processImage(file, sourceAt, mode, invertColors = false) {
+export async function processImage(file, opts = {}) {
+  const {
+    sourceAt = DEFAULT_SOURCE_AT,
+    mode = 'encrypt',
+    invertColors = false,
+    distortion = { type: 'none', amount: 0 },
+    quality = 85,
+    asJpeg = false,
+  } = opts;
+
   const img = await loadImage(file);
 
   // Force crop to dimensions divisible by GRID_SIZE (top-left anchored).
@@ -146,18 +168,39 @@ export async function processImage(file, sourceAt, mode, invertColors = false) {
   const srcCanvas = document.createElement('canvas');
   srcCanvas.width = w;
   srcCanvas.height = h;
-  drawCropped(srcCanvas.getContext('2d'), img, w, h);
+  const srcCtx = srcCanvas.getContext('2d');
+  drawCropped(srcCtx, img, w, h);
 
-  // 2. Permute into destination canvas.
+  // 2. Permute into destination canvas (encrypt / decrypt only).
   const dstCanvas = document.createElement('canvas');
   dstCanvas.width = w;
   dstCanvas.height = h;
   const dstCtx = dstCanvas.getContext('2d');
 
-  applyPermutation(srcCanvas.getContext('2d'), dstCtx, sourceAt, mode, w, h);
+  const doPermute = mode === 'encrypt' || mode === 'decrypt';
+  if (doPermute) {
+    applyPermutation(srcCtx, dstCtx, sourceAt, mode, w, h);
+  } else {
+    dstCtx.drawImage(srcCanvas, 0, 0);
+  }
 
-  // 3. Optional colour invert.
-  if (invertColors) invertCanvas(dstCtx, w, h);
+  // 3. Value transforms (invert + distortion) — mirrors app/preview.js.
+  const hasTransform = invertColors ||
+    (distortion && distortion.type !== 'none');
+  if (hasTransform) {
+    applyValueTransforms(dstCtx, w, h, {
+      invertColors,
+      distortion,
+      mode: mode === 'decrypt' ? 'decrypt' : 'encrypt',
+    });
+  }
 
-  return { canvas: dstCanvas, width: w, height: h };
+  // 4. Encode to Blob.
+  return new Promise((resolve, reject) => {
+    dstCanvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error('Failed to encode image'))),
+      asJpeg ? 'image/jpeg' : 'image/png',
+      asJpeg ? quality / 100 : undefined,
+    );
+  });
 }

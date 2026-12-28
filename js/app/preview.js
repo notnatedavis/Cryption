@@ -1,11 +1,19 @@
 //   js/app/preview.js
-//   Preview rendering + example-image loader
+//   Preview rendering + example-image loader + video play-on-click
 //
 //   updatePreview() decodes the file, caches the decoded source, and renders
 //   the current state into the preview canvas. When state changes (grid
 //   permutation, invert flag, distortion, mode), refreshPreviewFromState()
 //   re-runs the preview pipeline against the cached source so the canvas
 //   reflects what Process would produce.
+//
+//   VIDEO PLAYBACK
+//   --------------
+//   When the cached source is a video, clicking the preview canvas toggles
+//   play / pause. While playing, a requestVideoFrameCallback (or rAF
+//   fallback) loop re-renders the canvas each frame through the state
+//   pipeline. Clicking a paused / ended video starts playback (restarting
+//   from 0 if ended). Loading a new file stops any in-flight playback.
 //
 //   The preview pipeline mirrors what Process does:
 //     - permutation: applied in encrypt / decrypt modes (skipped otherwise)
@@ -37,6 +45,106 @@ const EXAMPLE_PATH = `${import.meta.env.BASE_URL}assets/Example1.jpg`;
 let cachedSource   = null;  // HTMLImageElement | HTMLVideoElement | null
 let cachedFileType = null;  // 'image' | 'video' | null
 
+// Persistent working canvases — reused across frames to avoid per-frame
+// allocation during video playback
+let workSrcCanvas = null;
+let workDstCanvas = null;
+
+// Video playback state
+let isPlaying   = false;
+let cancelFrame = null;     // () => void — cancels the in-flight frame loop
+let clickBound  = false;
+
+/**
+ * Wire the preview click handler. Call once at boot after `els` is
+ * populated. Idempotent — safe to call more than once
+ */
+export function initPreview() {
+  if (clickBound) return;
+  const canvas = els.previewCanvas;
+  if (!canvas) return;
+  clickBound = true;
+  canvas.addEventListener('click', onPreviewClick);
+}
+
+/**
+ * Stop any in-flight video playback and cancel the frame loop. Called
+ * before loading a new file so stale loops never touch a swapped-out
+ * source
+ */
+function stopPlayback() {
+  if (cancelFrame) {
+    try { cancelFrame(); } catch { /* ignore */ }
+    cancelFrame = null;
+  }
+  if (cachedSource && cachedFileType === 'video') {
+    try { cachedSource.pause(); } catch { /* ignore */ }
+  }
+  isPlaying = false;
+}
+
+/**
+ * Toggle play / pause on the cached video when the preview is clicked
+ */
+function onPreviewClick() {
+  if (cachedFileType !== 'video' || !cachedSource) return;
+  const video = cachedSource;
+
+  if (video.paused || video.ended) {
+    if (video.ended) video.currentTime = 0;
+    video.play().then(() => {
+      startPlayLoop();
+    }).catch((err) => {
+      console.error('[preview] video play failed:', err);
+      isPlaying = false;
+    });
+  } else {
+    stopPlayback();
+  }
+}
+
+/**
+ * Drive per-frame re-rendering while the video plays. Uses
+ * requestVideoFrameCallback when available (fires once per decoded
+ * frame), falling back to requestAnimationFrame
+ */
+function startPlayLoop() {
+  if (isPlaying) return; // guard against double-start (e.g. fast double-click)
+  isPlaying = true;
+
+  const tick = () => {
+    if (!isPlaying || !cachedSource || cachedFileType !== 'video') return;
+    const video = cachedSource;
+
+    if (video.ended || video.paused) {
+      isPlaying = false;
+      cancelFrame = null;
+      return;
+    }
+
+    try {
+      renderLiveVideo(video, els.previewCanvas, els.previewCanvas.getContext('2d'));
+    } catch (err) {
+      console.error('[preview] playback frame render failed:', err);
+      isPlaying = false;
+      cancelFrame = null;
+      return;
+    }
+
+    if (video.requestVideoFrameCallback) {
+      const id = video.requestVideoFrameCallback(tick);
+      cancelFrame = () => {
+        try { video.cancelVideoFrameCallback?.(id); } catch { /* ignore */ }
+      };
+    } else {
+      const id = requestAnimationFrame(tick);
+      cancelFrame = () => cancelAnimationFrame(id);
+    }
+  };
+
+  tick();
+}
+
 /**
  * Load the bundled example image as if the user had picked it.
  * Silent on failure — the example is optional
@@ -62,7 +170,7 @@ export async function loadExampleImage() {
 
 /**
  * Load the current file, cache the decoded source, and render the current
- * state into the preview canvas
+ * state into the preview canvas. Stops any in-flight video playback first
  *
  * @param {File} file
  * @param {string} fileType
@@ -75,10 +183,14 @@ export async function updatePreview(file, fileType) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
+  // Stop any playback from the previous file before swapping the source
+  stopPlayback();
+
   try {
     if (fileType === 'image') {
       cachedSource = await loadImage(file);
       cachedFileType = 'image';
+      canvas.style.cursor = '';
       refreshPreviewFromState();
       return;
     }
@@ -88,6 +200,8 @@ export async function updatePreview(file, fileType) {
       await seekVideo(video, 0);
       cachedSource = video;
       cachedFileType = 'video';
+      // Clickable surface hint — see onPreviewClick
+      canvas.style.cursor = 'pointer';
       refreshPreviewFromState();
       return;
     }
@@ -95,6 +209,7 @@ export async function updatePreview(file, fileType) {
     // audio / text — no canvas preview
     cachedSource = null;
     cachedFileType = null;
+    canvas.style.cursor = '';
     canvas.width = 0;
     canvas.height = 0;
     hideCanvas(canvas);
@@ -154,22 +269,20 @@ function renderLiveImage(img, canvas, ctx) {
     return;
   }
 
-  const srcCanvas = document.createElement('canvas');
-  srcCanvas.width = w;
-  srcCanvas.height = h;
+  const { srcCanvas, dstCanvas } = getWorkCanvases(w, h);
   drawCropped(srcCanvas.getContext('2d'), img, w, h);
+  applyStateToCanvas(srcCanvas, w, h, dstCanvas);
 
-  const dstCanvas = applyStateToCanvas(srcCanvas, w, h);
-
-  canvas.width = w;
-  canvas.height = h;
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
   ctx.drawImage(dstCanvas, 0, 0);
 
   showCanvas(canvas);
 }
 
 /**
- * Render a cached video's first frame through the state pipeline
+ * Render a cached video's current frame through the state pipeline.
+ * During playback this runs once per decoded frame
  *
  * @param {HTMLVideoElement} video
  * @param {HTMLCanvasElement} canvas
@@ -190,33 +303,51 @@ function renderLiveVideo(video, canvas, ctx) {
     return;
   }
 
-  const srcCanvas = document.createElement('canvas');
-  srcCanvas.width = w;
-  srcCanvas.height = h;
+  const { srcCanvas, dstCanvas } = getWorkCanvases(w, h);
   drawCropped(srcCanvas.getContext('2d'), video, w, h);
+  applyStateToCanvas(srcCanvas, w, h, dstCanvas);
 
-  const dstCanvas = applyStateToCanvas(srcCanvas, w, h);
-
-  canvas.width = w;
-  canvas.height = h;
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
   ctx.drawImage(dstCanvas, 0, 0);
 
   showCanvas(canvas);
 }
 
 /**
+ * Lazily create / resize the persistent working canvases used by the
+ * preview pipeline. Reusing them across frames avoids per-frame canvas
+ * allocation during video playback
+ *
+ * @param {number} w
+ * @param {number} h
+ * @returns {{srcCanvas: HTMLCanvasElement, dstCanvas: HTMLCanvasElement}}
+ */
+function getWorkCanvases(w, h) {
+  if (!workSrcCanvas) {
+    workSrcCanvas = document.createElement('canvas');
+    workDstCanvas = document.createElement('canvas');
+  }
+  if (workSrcCanvas.width !== w || workSrcCanvas.height !== h) {
+    workSrcCanvas.width = w;
+    workSrcCanvas.height = h;
+    workDstCanvas.width = w;
+    workDstCanvas.height = h;
+  }
+  return { srcCanvas: workSrcCanvas, dstCanvas: workDstCanvas };
+}
+
+/**
  * Apply the current state (permutation + invert + distortion) to a source
- * canvas and return the resulting destination canvas
+ * canvas and write the result into `dstCanvas`
  *
  * @param {HTMLCanvasElement} srcCanvas
  * @param {number} w
  * @param {number} h
- * @returns {HTMLCanvasElement}
+ * @param {HTMLCanvasElement} dstCanvas
+ * @returns {HTMLCanvasElement}  dstCanvas, for chaining
  */
-function applyStateToCanvas(srcCanvas, w, h) {
-  const dstCanvas = document.createElement('canvas');
-  dstCanvas.width = w;
-  dstCanvas.height = h;
+function applyStateToCanvas(srcCanvas, w, h, dstCanvas) {
   const dstCtx = dstCanvas.getContext('2d');
 
   const usePermute = state.mode === 'encrypt' || state.mode === 'decrypt';

@@ -183,5 +183,5 @@ function pickMime() {
 
 function makeName(ext) {
   const base = (state.file?.name || 'output').replace(/\.[^.]+$/, '');
-  return `${base}_cryption.${ext}`;
+  return `${base}.${ext}`;
 }

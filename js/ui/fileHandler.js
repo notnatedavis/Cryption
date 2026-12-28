@@ -57,7 +57,8 @@ export class FileHandler {
 }
 
 /**
- * Categorise a file by MIME + extension. Returns null for unsupported types.
+ * Categorise a file by MIME + extension. Returns null for unsupported types
+ * 
  * @param {File} file
  * @returns {'image'|'video'|'audio'|'text'|null}
  */

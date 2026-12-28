@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cryption</title>
   <link rel="stylesheet" href="/css/style.css" />
+  <style>
+    /* Distortion type buttons — compact variant of .mode-btn.
+       Scoped by id so the header / output-format toggles keep their
+       default sizing. */
+    #distortion-types .mode-btn {
+      padding: 4px 10px;
+      font-size: 0.8rem;
+    }
+  </style>
 </head>
 <body>
   <div id="app">
@@ -63,22 +72,37 @@
             Invert Colors
           </button>
         </div>
-      
-      <!-- Value distortion — companion to Invert Colors -->
+
+        <!-- Value distortion — companion to Invert Colors -->
         <div class="distortion-controls" id="distortion-controls"
-             style="display:flex;align-items:center;gap:8px;margin-top:12px;">
-          <label for="distortion-type">Distortion:</label>
-          <select id="distortion-type">
-            <option value="none">None</option>
-            <option value="xor">XOR Mask</option>
-            <option value="nibbleSwap">Nibble Swap</option>
-            <option value="bitReverse">Bit Reverse</option>
-            <option value="addMod">Add mod 256</option>
-            <option value="mulMod">Multiply mod 256</option>
-          </select>
-          <input type="number" id="distortion-amount"
-                 min="0" max="255" step="1" value="0"
-                 style="display:none;width:80px;" />
+             style="margin-top:16px;">
+          <span style="display:block;font-size:0.85em;opacity:0.7;margin-bottom:6px;">
+            Value Distortion
+          </span>
+          <div class="distortion-types" id="distortion-types" role="tablist"
+               aria-label="Distortion type"
+               style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;">
+            <button type="button" class="mode-btn active" data-distortion="none"
+                    title="No value distortion">None</button>
+            <button type="button" class="mode-btn" data-distortion="xor"
+                    title="XOR each channel with the amount">XOR</button>
+            <button type="button" class="mode-btn" data-distortion="nibbleSwap"
+                    title="Swap high and low nibbles (no amount)">Nibble Swap</button>
+            <button type="button" class="mode-btn" data-distortion="bitReverse"
+                    title="Reverse the 8 bits of each channel (no amount)">Bit Reverse</button>
+            <button type="button" class="mode-btn" data-distortion="addMod"
+                    title="Add amount mod 256">Add</button>
+            <button type="button" class="mode-btn" data-distortion="mulMod"
+                    title="Multiply by an odd amount mod 256">Multiply</button>
+          </div>
+          <div class="distortion-amount-row" id="distortion-amount-row"
+               style="display:none;align-items:center;gap:8px;">
+            <label for="distortion-amount">
+              Amount: <span id="distortion-amount-value">0</span>
+            </label>
+            <input type="range" id="distortion-amount"
+                   min="0" max="255" step="1" value="0" />
+          </div>
         </div>
       </section>
 
@@ -147,6 +171,15 @@
           Audio
         </button>
       </div>
+
+      <!-- Video processing progress — shown only while a video is processing -->
+      <div id="progress" class="progress" style="display:none;align-items:center;gap:8px;">
+        <div style="width:120px;height:6px;background:rgba(128,128,128,0.3);border-radius:3px;overflow:hidden;">
+          <div id="progress-fill" style="width:0%;height:100%;background:currentColor;opacity:0.75;transition:width 0.15s ease-out;"></div>
+        </div>
+        <span id="progress-label" style="font-size:0.85em;opacity:0.85;min-width:2.5em;">0%</span>
+      </div>
+
       <button id="process-btn" disabled>Process</button>
       <button id="download-btn" disabled>Download Result</button>
     </footer>

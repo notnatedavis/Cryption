@@ -3,8 +3,9 @@
 //   Every UI module imports from here rather than re-querying the DOM.
 //
 //   Naming mirrors index.html ids (camelCased). The `.mode-btn` class is
-//   shared between mode toggles and output-format toggles, so individual
-//   ids are referenced rather than a single class selector.
+//   shared between mode toggles, output-format toggles, and distortion-type
+//   toggles, so individual ids / data-attributes are referenced rather than
+//   a single class selector.
 
 export const els = {
   // Mode toggles (header)
@@ -26,9 +27,14 @@ export const els = {
   invertColorsBtn: document.getElementById('invert-colors-btn'),
 
   // Distortion controls
-  distortionControls: document.getElementById('distortion-controls'),
-  distortionType:     document.getElementById('distortion-type'),
-  distortionAmount:   document.getElementById('distortion-amount'),
+  distortionControls:    document.getElementById('distortion-controls'),
+  distortionTypes:       document.getElementById('distortion-types'),
+  distortionTypeBtns:    Array.from(
+    document.querySelectorAll('#distortion-types [data-distortion]'),
+  ),
+  distortionAmountRow:   document.getElementById('distortion-amount-row'),
+  distortionAmount:      document.getElementById('distortion-amount'),
+  distortionAmountValue: document.getElementById('distortion-amount-value'),
 
   // File input
   dropZone:  document.getElementById('drop-zone'),
@@ -62,10 +68,16 @@ export const els = {
   // Footer
   processBtn:  document.getElementById('process-btn'),
   downloadBtn: document.getElementById('download-btn'),
+
+  // Video processing progress
+  progress:      document.getElementById('progress'),
+  progressFill:  document.getElementById('progress-fill'),
+  progressLabel: document.getElementById('progress-label'),
 };
 
 /**
- * Display an error message. Pass an empty string to clear.
+ * Display an error message. Pass an empty string to clear
+ *
  * @param {string} msg
  */
 export function showError(msg) {
@@ -74,7 +86,8 @@ export function showError(msg) {
 }
 
 /**
- * Display a transient status message on a button without losing its label.
+ * Display a transient status message on a button without losing its label
+ *
  * @param {HTMLElement} btn
  * @param {string} label
  */
