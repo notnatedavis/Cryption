@@ -65,8 +65,8 @@ Cryption/
 │   │   │   │   ├── shared.js
 │   │   │   │   └── videoZip.js
 │   │   │   │
-│   │   │   │   └── audio.js
-│   │   │   │
+│   │   │   └── audio.js
+│   │   │   
 │   │   ├── preview/
 │   │   │   ├── index.js
 │   │   │   ├── playback.js
