@@ -6,12 +6,41 @@
   <title>Cryption</title>
   <link rel="stylesheet" href="/css/style.css" />
   <style>
-    /* Distortion type buttons — compact variant of .mode-btn.
-       Scoped by id so the header / output-format toggles keep their
-       default sizing. */
+    /* Distortion type buttons — compact variant of .mode-btn. */
     #distortion-types .mode-btn {
       padding: 4px 10px;
       font-size: 0.8rem;
+    }
+
+    /* Remove-file button — small red × over the preview's top-right */
+    .preview { position: relative; }
+    .remove-file-btn {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border-radius: 50%;
+      border: none;
+      background: rgba(220, 53, 69, 0.9);
+      color: #fff;
+      font-size: 0.85rem;
+      line-height: 1;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+    .remove-file-btn:hover { background: rgba(220, 53, 69, 1); }
+    .remove-file-btn.visible { display: flex; }
+
+    /* Drop zone is clickable — pointer + focus ring for keyboard users. */
+    .drop-zone { cursor: pointer; }
+    .drop-zone:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
     }
   </style>
 </head>
@@ -24,14 +53,9 @@
         <p>Spatial grid permutation &amp; compression for images &amp; video</p>
       </div>
 
-      <!-- Mode toggle -->
       <div class="mode-toggle" role="tablist">
-        <button id="mode-encrypt" class="mode-btn active" data-mode="encrypt">
-          Encrypt
-        </button>
-        <button id="mode-decrypt" class="mode-btn" data-mode="decrypt">
-          Decrypt
-        </button>
+        <button id="mode-encrypt" class="mode-btn active" data-mode="encrypt">Encrypt</button>
+        <button id="mode-decrypt" class="mode-btn" data-mode="decrypt">Decrypt</button>
         <button id="mode-compress" class="mode-btn" data-mode="compress"
                 title="Re-encode for smaller file size — no permutation applied">
           Compress
@@ -45,7 +69,6 @@
 
     <main>
 
-      <!-- Grid panel: hidden in compress and transcript modes -->
       <section class="grid-panel" id="grid-panel">
         <h2>Permutation Grid</h2>
         <p class="hint" id="grid-hint">
@@ -56,26 +79,14 @@
         <div id="grid" class="grid"></div>
 
         <div class="grid-actions">
-          <button id="reset-grid-btn" class="secondary-btn" disabled>
-            Default Grid
-          </button>
-          <button id="copy-perm-btn" class="secondary-btn">
-            Copy Permutation
-          </button>
-          <button id="paste-perm-btn" class="secondary-btn">
-            Paste Permutation
-          </button>
-          <button id="shuffle-grid-btn" class="secondary-btn">
-            Shuffle Grid
-          </button>
-          <button id="invert-colors-btn" class="secondary-btn">
-            Invert Colors
-          </button>
+          <button id="reset-grid-btn" class="secondary-btn" disabled>Default Grid</button>
+          <button id="copy-perm-btn" class="secondary-btn">Copy Permutation</button>
+          <button id="paste-perm-btn" class="secondary-btn">Paste Permutation</button>
+          <button id="shuffle-grid-btn" class="secondary-btn">Shuffle Grid</button>
+          <button id="invert-colors-btn" class="secondary-btn">Invert Colors</button>
         </div>
 
-        <!-- Value distortion — companion to Invert Colors -->
-        <div class="distortion-controls" id="distortion-controls"
-             style="margin-top:16px;">
+        <div class="distortion-controls" id="distortion-controls" style="margin-top:16px;">
           <span style="display:block;font-size:0.85em;opacity:0.7;margin-bottom:6px;">
             Value Distortion
           </span>
@@ -109,13 +120,17 @@
       <section class="upload-panel">
         <h2>File</h2>
 
-        <div id="drop-zone" class="drop-zone">
-          <p>Drop image / video / WAV / .txt here</p>
+        <!-- Clickable — a click on the zone forwards to the hidden input.
+             role + tabindex give keyboard users the same affordance. -->
+        <div id="drop-zone" class="drop-zone" role="button" tabindex="0">
+          <p>Drop image / video / WAV / .txt / .cvl here</p>
+          <!-- `multiple` lets the user select every part of a split .cvl in
+               one pick. A single selection behaves exactly as before. -->
           <input type="file" id="file-input"
-                 accept="image/*,video/*,audio/wav,.wav,.txt" hidden />
+                 accept="image/*,video/*,audio/wav,.wav,.txt,.cvl"
+                 multiple hidden />
         </div>
 
-        <!-- Compress controls: visible only in compress mode -->
         <div id="compress-controls" class="compress-controls" style="display:none;">
           <label for="compress-quality">
             Quality: <span id="quality-value">85</span>%
@@ -123,7 +138,6 @@
           <input type="range" id="compress-quality"
                  min="50" max="100" step="5" value="85" />
 
-          <!-- Original vs estimated output size -->
           <div class="size-estimate" id="size-estimate"
                style="display:flex;gap:16px;margin-top:8px;font-size:0.9em;">
             <span>Original: <strong id="orig-size">—</strong></span>
@@ -131,9 +145,16 @@
           </div>
         </div>
 
-        <!-- Transcript controls: visible only in transcript mode -->
-        <div id="transcript-controls" class="transcript-controls"
-             style="display:none;">
+        <div id="video-controls" class="video-controls"
+             style="display:none;margin-top:12px;">
+          <label for="video-fps">
+            FPS: <span id="video-fps-value">30</span>
+          </label>
+          <input type="range" id="video-fps"
+                 min="5" max="60" step="1" value="30" />
+        </div>
+
+        <div id="transcript-controls" class="transcript-controls" style="display:none;">
           <button id="transcript-folder-btn" class="secondary-btn">
             Select Frame Folder
           </button>
@@ -147,6 +168,9 @@
         <div id="file-info" class="file-info" style="display:none;"></div>
 
         <div class="preview">
+          <button id="remove-file-btn" class="remove-file-btn"
+                  type="button" title="Remove file"
+                  aria-label="Remove file">×</button>
           <canvas id="preview-canvas"></canvas>
           <p id="error-message" class="error-message"></p>
         </div>
@@ -154,25 +178,19 @@
     </main>
 
     <footer>
-      <!-- Output format: Image / Video / Audio -->
       <div class="output-format" id="output-format"
            style="display:inline-flex;align-items:center;gap:6px;">
         <span style="font-size:0.85em;opacity:0.7;">Output:</span>
         <button id="output-image" class="mode-btn active" data-format="image"
-                title="PNG for images, WebM for videos">
-          Image
-        </button>
+                title="PNG for images, .cvl lossless for videos">Image</button>
         <button id="output-video" class="mode-btn" data-format="video"
-                title="WebM video — still-frame video for image inputs">
-          Video
-        </button>
+                title="Lossless video container (.cvl)">Video</button>
         <button id="output-audio" class="mode-btn" data-format="audio"
-                title="WAV audio transport (FSK modem) — 5 MB payload cap">
-          Audio
-        </button>
+                title="WAV audio transport (FSK modem) — 20 MB payload cap">Audio</button>
+        <button id="output-text" class="mode-btn" data-format="text"
+                title="Text transcript — .txt for images, ZIP of frame .txt for video / .cvl">Text</button>
       </div>
 
-      <!-- Video processing progress — shown only while a video is processing -->
       <div id="progress" class="progress" style="display:none;align-items:center;gap:8px;">
         <div style="width:120px;height:6px;background:rgba(128,128,128,0.3);border-radius:3px;overflow:hidden;">
           <div id="progress-fill" style="width:0%;height:100%;background:currentColor;opacity:0.75;transition:width 0.15s ease-out;"></div>

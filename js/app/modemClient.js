@@ -1,15 +1,16 @@
 //   js/app/modemClient.js
 //   Worker client for the FSK modem. The worker wraps core/modem.js and
 //   provides encode (bytes → Int16Array) and decode (Int16Array → bytes)
-//   as off-main-thread operations
+//   as off-main-thread operations.
 //
 //   Protocol:
 //     request  { id, op: 'encode', bytes: Uint8Array }
 //              { id, op: 'decode', samples: Int16Array }
-//     response { id, ok: true,  result }
-//              { id, ok: false, error }
+//     response { id, type: 'progress', percent }
+//              { id, type: 'result', ok: true, result }
+//              { id, type: 'result', ok: false, error }
 //
-//   Vite's `?worker` import creates a bundled worker with no extra config
+//   Vite's `?worker` import creates a bundled worker with no extra config.
 
 import ModemWorker from '@/workers/modem.worker.js?worker';
 
@@ -21,12 +22,18 @@ export function initModemClient() {
   if (worker) return;
   worker = new ModemWorker();
   worker.onmessage = (e) => {
-    const { id, ok, result, error } = e.data;
-    const entry = pending.get(id);
+    const msg = e.data;
+    const entry = pending.get(msg.id);
     if (!entry) return;
-    pending.delete(id);
-    if (ok) entry.resolve(result);
-    else entry.reject(new Error(error || 'Modem worker error'));
+
+    if (msg.type === 'progress') {
+      entry.onProgress?.(msg.percent);
+      return;
+    }
+
+    pending.delete(msg.id);
+    if (msg.ok) entry.resolve(msg.result);
+    else entry.reject(new Error(msg.error || 'Modem worker error'));
   };
   worker.onerror = (e) => {
     for (const entry of pending.values()) entry.reject(new Error(e.message || 'Worker error'));
@@ -36,29 +43,31 @@ export function initModemClient() {
 
 /**
  * Encode bytes → Int16 PCM samples via the worker
- * 
+ *
  * @param {Uint8Array} bytes
+ * @param {(percent: number) => void} [onProgress]
  * @returns {Promise<Int16Array>}
  */
-export function modemEncode(bytes) {
-  return postRequest({ op: 'encode', bytes });
+export function modemEncode(bytes, onProgress) {
+  return postRequest({ op: 'encode', bytes }, onProgress);
 }
 
 /**
  * Decode Int16 PCM samples → bytes via the worker
- * 
+ *
  * @param {Int16Array} samples
+ * @param {(percent: number) => void} [onProgress]
  * @returns {Promise<Uint8Array>}
  */
-export function modemDecode(samples) {
-  return postRequest({ op: 'decode', samples });
+export function modemDecode(samples, onProgress) {
+  return postRequest({ op: 'decode', samples }, onProgress);
 }
 
-function postRequest(msg) {
+function postRequest(msg, onProgress) {
   if (!worker) initModemClient();
   return new Promise((resolve, reject) => {
     const id = nextId++;
-    pending.set(id, { resolve, reject });
+    pending.set(id, { resolve, reject, onProgress });
     worker.postMessage({ id, ...msg });
   });
 }

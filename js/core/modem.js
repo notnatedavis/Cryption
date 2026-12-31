@@ -12,6 +12,11 @@
 //   Detection uses Goertzel at arbitrary frequency (not restricted to
 //   DFT bins), but because spacing is exactly fs/N the response to the
 //   adjacent tone is zero.
+//
+//   Progress reporting: bytesToSamples / samplesToBytes accept an optional
+//   onProgress(percent) callback. It fires ~100 times over the payload
+//   (preamble is fast and not reported). The worker forwards these to the
+//   main thread so the footer bar tracks large payloads.
 
 export const SAMPLE_RATE       = 48000;
 export const SAMPLES_PER_SYMBOL = 10;
@@ -32,10 +37,12 @@ const TONES = TONE_FREQS.map((freq) => {
 
 /**
  * Convert bytes → Int16 PCM samples (with preamble prepended)
+ *
  * @param {Uint8Array} bytes
+ * @param {(percent: number) => void} [onProgress]
  * @returns {Int16Array}
  */
-export function bytesToSamples(bytes) {
+export function bytesToSamples(bytes, onProgress) {
   const totalSymbols = PREAMBLE_SYMBOLS + bytes.length * SYMBOLS_PER_BYTE;
   const out = new Int16Array(totalSymbols * SAMPLES_PER_SYMBOL);
   let off = 0;
@@ -47,13 +54,18 @@ export function bytesToSamples(bytes) {
   }
 
   // Payload: 4 symbols per byte, 2 bits each
+  const reportEvery = Math.max(1, Math.floor(bytes.length / 100));
   for (let b = 0; b < bytes.length; b++) {
     const byte = bytes[b];
     for (let s = 0; s < SYMBOLS_PER_BYTE; s++) {
       out.set(TONES[(byte >> (s * 2)) & 0x3], off);
       off += SAMPLES_PER_SYMBOL;
     }
+    if (onProgress && (b % reportEvery) === 0) {
+      onProgress((b / bytes.length) * 100);
+    }
   }
+  if (onProgress) onProgress(100);
 
   return out;
 }
@@ -102,11 +114,12 @@ function findPreamble(samples) {
 
 /**
  * Convert Int16 PCM samples → bytes
- * 
+ *
  * @param {Int16Array} samples
+ * @param {(percent: number) => void} [onProgress]
  * @returns {Uint8Array}
  */
-export function samplesToBytes(samples) {
+export function samplesToBytes(samples, onProgress) {
   const start = findPreamble(samples);
   if (start < 0) {
     throw new Error('Preamble not found — not a valid Cryption audio file');
@@ -117,6 +130,7 @@ export function samplesToBytes(samples) {
   const numBytes = Math.floor(availableSymbols / SYMBOLS_PER_BYTE);
 
   const out = new Uint8Array(numBytes);
+  const reportEvery = Math.max(1, Math.floor(numBytes / 100));
   for (let b = 0; b < numBytes; b++) {
     let byte = 0;
     for (let s = 0; s < SYMBOLS_PER_BYTE; s++) {
@@ -124,7 +138,11 @@ export function samplesToBytes(samples) {
       byte |= detectSymbol(samples, pos) << (s * 2);
     }
     out[b] = byte;
+    if (onProgress && (b % reportEvery) === 0) {
+      onProgress((b / numBytes) * 100);
+    }
   }
+  if (onProgress) onProgress(100);
 
   return out;
 }

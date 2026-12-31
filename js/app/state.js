@@ -3,15 +3,16 @@
 //
 //   Shape:
 //     mode         — 'encrypt' | 'decrypt' | 'compress' | 'transcript'
-//     outputFormat — 'image' | 'video' | 'audio'
+//     outputFormat — 'image' | 'video' | 'audio' | 'text'
 //     grid         — sourceAt array (64 entries). Displayed by the grid,
 //                    consumed by every processor.
 //     invertColors — boolean toggle
 //     distortion   — { type, amount } — validated via core/distortion
 //     quality      — compress-mode JPEG quality (0–100)
+//     fps          — video processing frame rate (5–60)
 //     file         — current File | null
 //     fileType     — 'image' | 'video' | 'audio' | 'text' | null
-//     result       — { blob, filename } | null
+//     result       — { blob, filename } | { saved, filename } | null
 //
 //   state.invalidate() clears `result` and disables the download button.
 //   Called by every control that mutates a pipeline input.
@@ -30,6 +31,7 @@ export const state = {
   invertColors: false,
   distortion: { type: DISTORTION_NONE, amount: 0 },
   quality: 85,
+  fps: 30,
   file: null,
   fileType: null,
   result: null,
@@ -57,6 +59,7 @@ export function initState() {
   state.invertColors = false;
   state.distortion = { type: DISTORTION_NONE, amount: 0 };
   state.quality = 85;
+  state.fps = 30;
   state.file = null;
   state.fileType = null;
   state.result = null;

@@ -135,11 +135,11 @@ export function unpackFrame(bytes) {
 
 /**
  * Detect the container format of a payload by its magic bytes.
- * Used by the WAV decode path to route PNG/JPEG/WebP/WebM payloads
+ * Used by the WAV decode path to route PNG/JPEG/WebP/WebM/ZIP payloads
  * to the correct processor without changing the frame header.
  *
  * @param {Uint8Array} bytes
- * @returns {'image'|'video'|'unknown'}
+ * @returns {'image'|'video'|'cvl'|'unknown'}
  */
 export function detectPayloadType(bytes) {
   if (!bytes || bytes.length < 4) return 'unknown';
@@ -175,6 +175,14 @@ export function detectPayloadType(bytes) {
     bytes[2] === 0xDF && bytes[3] === 0xA3
   ) {
     return 'video';
+  }
+
+  // ZIP / .cvl local file header: 50 4B 03 04
+  if (
+    bytes[0] === 0x50 && bytes[1] === 0x4B &&
+    bytes[2] === 0x03 && bytes[3] === 0x04
+  ) {
+    return 'cvl';
   }
 
   return 'unknown';

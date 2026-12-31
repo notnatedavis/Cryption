@@ -1,6 +1,9 @@
 # To Do :
 - Log all valid existing file types (imgs,vids,audio,txt)
 - log which ones are worth the effort to include
+- Update ProjStructLOC
+- Encrypt & Decrypt (should allow .cvl input -> .cvl output) and only Transcript allows .cvl input -> .webm output
+- .cvl to .wav regardless of processing times (encode/decode) & wav duration
 
 ---
 ### Issues To Fix :

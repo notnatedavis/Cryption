@@ -1,64 +1,38 @@
 //   js/app/preview.js
 //   Preview rendering + example-image loader + video play-on-click
 //
-//   updatePreview() decodes the file, caches the decoded source, and renders
-//   the current state into the preview canvas. When state changes (grid
-//   permutation, invert flag, distortion, mode), refreshPreviewFromState()
-//   re-runs the preview pipeline against the cached source so the canvas
-//   reflects what Process would produce.
+//   clearPreview() resets the preview pipeline to a clean state — used by
+//   the remove-file button. Stops any playback, drops the cached source,
+//   clears the canvas, and hides it.
 //
-//   VIDEO PLAYBACK
-//   --------------
-//   When the cached source is a video, clicking the preview canvas toggles
-//   play / pause. While playing, a requestVideoFrameCallback (or rAF
-//   fallback) loop re-renders the canvas each frame through the state
-//   pipeline. Clicking a paused / ended video starts playback (restarting
-//   from 0 if ended). Loading a new file stops any in-flight playback.
-//
-//   The preview pipeline mirrors what Process does:
-//     - permutation: applied in encrypt / decrypt modes (skipped otherwise)
-//     - invertColors + distortion: applied whenever set
-//   Image dimensions are cropped to GRID_SIZE-divisible bounds (matching
-//   processImage), so the preview is dimensionally consistent with the
-//   eventual output.
-//
-//   loadExampleImage() fetches the bundled example, dispatches a synthetic
-//   change on the file input so the normal FileHandler path picks it up.
-//
-//   VISIBILITY
-//   ----------
-//   The preview canvas is revealed via `showCanvas()` after a successful
-//   draw and hidden via `hideCanvas()` when the current file has no
-//   previewable content. Both use `setProperty(..., 'important')` so the
-//   override wins against any stylesheet rule that keeps the canvas hidden
-//   by default (e.g. a legacy `#preview-canvas { display: none; }` rule).
+//   NotReadableError handling
+//   -------------------------
+//   A browser cannot keep a very large File (≥ ~4 GB, empirically ~13 GB)
+//   readable under memory pressure — every Blob.slice() throws
+//   NotReadableError. When that happens the user is guided to split the
+//   file into ≤ 1 GB parts and select them together (see
+//   js/core/compositeBlob.js). The same guidance lives in the pipeline
+//   error path.
 
-import { els } from '@/ui/elements.js';
+import { els, showError } from '@/ui/elements.js';
 import { state } from '@/app/state.js';
 import { loadImage, loadVideo, seekVideo } from '@/media/helpers.js';
 import { cropToDivisible, drawCropped, applyPermutation } from '@/media/imageProcessor.js';
 import { applyValueTransforms } from '@/core/distortion.js';
+import { isLosslessVideo, decodeLosslessVideo } from '@/core/losslessVideo.js';
 
 const EXAMPLE_PATH = `${import.meta.env.BASE_URL}assets/Example1.jpg`;
 
-// Cached decoded source for live re-rendering when state changes.
-let cachedSource   = null;  // HTMLImageElement | HTMLVideoElement | null
-let cachedFileType = null;  // 'image' | 'video' | null
+let cachedSource   = null;
+let cachedFileType = null;
 
-// Persistent working canvases — reused across frames to avoid per-frame
-// allocation during video playback
 let workSrcCanvas = null;
 let workDstCanvas = null;
 
-// Video playback state
 let isPlaying   = false;
-let cancelFrame = null;     // () => void — cancels the in-flight frame loop
+let cancelFrame = null;
 let clickBound  = false;
 
-/**
- * Wire the preview click handler. Call once at boot after `els` is
- * populated. Idempotent — safe to call more than once
- */
 export function initPreview() {
   if (clickBound) return;
   const canvas = els.previewCanvas;
@@ -68,10 +42,21 @@ export function initPreview() {
 }
 
 /**
- * Stop any in-flight video playback and cancel the frame loop. Called
- * before loading a new file so stale loops never touch a swapped-out
- * source
+ * Reset the preview to a clean state — called when the file is removed.
+ * Stops playback, drops cached source, hides the canvas.
  */
+export function clearPreview() {
+  stopPlayback();
+  cachedSource = null;
+  cachedFileType = null;
+  const canvas = els.previewCanvas;
+  if (!canvas) return;
+  canvas.style.cursor = '';
+  canvas.width = 0;
+  canvas.height = 0;
+  hideCanvas(canvas);
+}
+
 function stopPlayback() {
   if (cancelFrame) {
     try { cancelFrame(); } catch { /* ignore */ }
@@ -83,9 +68,6 @@ function stopPlayback() {
   isPlaying = false;
 }
 
-/**
- * Toggle play / pause on the cached video when the preview is clicked
- */
 function onPreviewClick() {
   if (cachedFileType !== 'video' || !cachedSource) return;
   const video = cachedSource;
@@ -103,13 +85,8 @@ function onPreviewClick() {
   }
 }
 
-/**
- * Drive per-frame re-rendering while the video plays. Uses
- * requestVideoFrameCallback when available (fires once per decoded
- * frame), falling back to requestAnimationFrame
- */
 function startPlayLoop() {
-  if (isPlaying) return; // guard against double-start (e.g. fast double-click)
+  if (isPlaying) return;
   isPlaying = true;
 
   const tick = () => {
@@ -145,10 +122,6 @@ function startPlayLoop() {
   tick();
 }
 
-/**
- * Load the bundled example image as if the user had picked it.
- * Silent on failure — the example is optional
- */
 export async function loadExampleImage() {
   if (!els.fileInput) return;
   try {
@@ -163,18 +136,9 @@ export async function loadExampleImage() {
     dt.items.add(file);
     els.fileInput.files = dt.files;
     els.fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-  } catch {
-    /* example is non-essential — swallow */
-  }
+  } catch { /* example is non-essential */ }
 }
 
-/**
- * Load the current file, cache the decoded source, and render the current
- * state into the preview canvas. Stops any in-flight video playback first
- *
- * @param {File} file
- * @param {string} fileType
- */
 export async function updatePreview(file, fileType) {
   if (!fileType) return;
 
@@ -183,7 +147,6 @@ export async function updatePreview(file, fileType) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  // Stop any playback from the previous file before swapping the source
   stopPlayback();
 
   try {
@@ -196,17 +159,36 @@ export async function updatePreview(file, fileType) {
     }
 
     if (fileType === 'video') {
+      if (isLosslessVideo(file.name || '')) {
+        let firstFrame = null;
+        for await (const { imageData } of decodeLosslessVideo(file)) {
+          firstFrame = imageData;
+          break;
+        }
+        if (!firstFrame) {
+          cachedSource = null;
+          cachedFileType = null;
+          canvas.width = 0;
+          canvas.height = 0;
+          hideCanvas(canvas);
+          return;
+        }
+        cachedSource = firstFrame;
+        cachedFileType = 'cvl';
+        canvas.style.cursor = '';
+        refreshPreviewFromState();
+        return;
+      }
+
       const video = await loadVideo(file);
       await seekVideo(video, 0);
       cachedSource = video;
       cachedFileType = 'video';
-      // Clickable surface hint — see onPreviewClick
       canvas.style.cursor = 'pointer';
       refreshPreviewFromState();
       return;
     }
 
-    // audio / text — no canvas preview
     cachedSource = null;
     cachedFileType = null;
     canvas.style.cursor = '';
@@ -215,16 +197,20 @@ export async function updatePreview(file, fileType) {
     hideCanvas(canvas);
   } catch (err) {
     console.error('[preview] updatePreview failed:', err);
+
+    // Surface actionable guidance for the large-file failure mode.
+    // The browser cannot keep a 13 GB File readable — the user needs to
+    // split the archive into ≤ 1 GB parts and select them together.
+    if (err && err.name === 'NotReadableError') {
+      showError(
+        'This file is too large for the browser to read reliably. '
+        + 'Split it into ≤ 1 GB parts and select all parts together — '
+        + 'they will be processed as one archive.',
+      );
+    }
   }
 }
 
-/**
- * Re-render the preview canvas using the current state (grid permutation,
- * invert flag, distortion, mode). Called by updatePreview on file load and
- * by control modules whenever a state field that affects the visual changes
- *
- * Safe to call at any time — early-returns when no source is cached
- */
 export function refreshPreviewFromState() {
   if (!cachedSource || !cachedFileType) return;
 
@@ -236,6 +222,8 @@ export function refreshPreviewFromState() {
   try {
     if (cachedFileType === 'image') {
       renderLiveImage(cachedSource, canvas, ctx);
+    } else if (cachedFileType === 'cvl') {
+      renderLiveCvl(cachedSource, canvas, ctx);
     } else {
       renderLiveVideo(cachedSource, canvas, ctx);
     }
@@ -244,14 +232,6 @@ export function refreshPreviewFromState() {
   }
 }
 
-/**
- * Render a cached image through the state pipeline and blit to the preview
- * canvas
- *
- * @param {HTMLImageElement} img
- * @param {HTMLCanvasElement} canvas
- * @param {CanvasRenderingContext2D} ctx
- */
 function renderLiveImage(img, canvas, ctx) {
   const w0 = img.naturalWidth;
   const h0 = img.naturalHeight;
@@ -259,8 +239,6 @@ function renderLiveImage(img, canvas, ctx) {
 
   const { w, h } = cropToDivisible(w0, h0);
 
-  // Images smaller than GRID_SIZE — fall back to raw draw. Process would
-  // reject these anyway; preview should degrade gracefully
   if (w === 0 || h === 0) {
     canvas.width = w0;
     canvas.height = h0;
@@ -280,14 +258,6 @@ function renderLiveImage(img, canvas, ctx) {
   showCanvas(canvas);
 }
 
-/**
- * Render a cached video's current frame through the state pipeline.
- * During playback this runs once per decoded frame
- *
- * @param {HTMLVideoElement} video
- * @param {HTMLCanvasElement} canvas
- * @param {CanvasRenderingContext2D} ctx
- */
 function renderLiveVideo(video, canvas, ctx) {
   const w0 = video.videoWidth;
   const h0 = video.videoHeight;
@@ -314,15 +284,37 @@ function renderLiveVideo(video, canvas, ctx) {
   showCanvas(canvas);
 }
 
-/**
- * Lazily create / resize the persistent working canvases used by the
- * preview pipeline. Reusing them across frames avoids per-frame canvas
- * allocation during video playback
- *
- * @param {number} w
- * @param {number} h
- * @returns {{srcCanvas: HTMLCanvasElement, dstCanvas: HTMLCanvasElement}}
- */
+function renderLiveCvl(imageData, canvas, ctx) {
+  const w0 = imageData.width;
+  const h0 = imageData.height;
+  if (!w0 || !h0) throw new Error('cached .cvl frame has zero dimensions');
+
+  const { w, h } = cropToDivisible(w0, h0);
+
+  if (w === 0 || h === 0) {
+    canvas.width = w0;
+    canvas.height = h0;
+    ctx.putImageData(imageData, 0, 0);
+    showCanvas(canvas);
+    return;
+  }
+
+  const tmp = document.createElement('canvas');
+  tmp.width = w0;
+  tmp.height = h0;
+  tmp.getContext('2d').putImageData(imageData, 0, 0);
+
+  const { srcCanvas, dstCanvas } = getWorkCanvases(w, h);
+  drawCropped(srcCanvas.getContext('2d'), tmp, w, h);
+  applyStateToCanvas(srcCanvas, w, h, dstCanvas);
+
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  ctx.drawImage(dstCanvas, 0, 0);
+
+  showCanvas(canvas);
+}
+
 function getWorkCanvases(w, h) {
   if (!workSrcCanvas) {
     workSrcCanvas = document.createElement('canvas');
@@ -337,16 +329,6 @@ function getWorkCanvases(w, h) {
   return { srcCanvas: workSrcCanvas, dstCanvas: workDstCanvas };
 }
 
-/**
- * Apply the current state (permutation + invert + distortion) to a source
- * canvas and write the result into `dstCanvas`
- *
- * @param {HTMLCanvasElement} srcCanvas
- * @param {number} w
- * @param {number} h
- * @param {HTMLCanvasElement} dstCanvas
- * @returns {HTMLCanvasElement}  dstCanvas, for chaining
- */
 function applyStateToCanvas(srcCanvas, w, h, dstCanvas) {
   const dstCtx = dstCanvas.getContext('2d');
 
@@ -371,24 +353,12 @@ function applyStateToCanvas(srcCanvas, w, h, dstCanvas) {
   return dstCanvas;
 }
 
-/**
- * Reveal the preview canvas. Uses `important` so we override any stylesheet
- * rule that keeps the canvas hidden by default. No-op if already visible
- *
- * @param {HTMLCanvasElement} canvas
- */
 function showCanvas(canvas) {
   const computed = getComputedStyle(canvas).display;
   if (computed !== 'none') return;
   canvas.style.setProperty('display', 'block', 'important');
 }
 
-/**
- * Hide the preview canvas (used when the current file has no previewable
- * content — audio or text)
- *
- * @param {HTMLCanvasElement} canvas
- */
 function hideCanvas(canvas) {
   canvas.style.setProperty('display', 'none', 'important');
 }

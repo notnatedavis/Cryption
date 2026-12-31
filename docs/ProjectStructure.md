@@ -12,6 +12,7 @@ Cryption/
 ├── docs/
 │   ├── Notes.md
 │   ├── ProjectStructure.md
+│   ├── ProjStructLOC.md
 │   └── ToDo.md
 │
 ├── js/
@@ -28,14 +29,23 @@ Cryption/
 │   │   └── state.js
 │   │
 │   ├── core/
+│   │   ├── compositeBlob.js
 │   │   ├── distortion.js
+│   │   ├── fileSplitter.js
 │   │   ├── framing.js
+│   │   ├── losslessVideo.js
 │   │   ├── modem.js
+│   │   ├── opfs.js
 │   │   ├── permutation.js
+│   │   ├── pngCodec.js
+│   │   ├── safeReader.js
 │   │   ├── wavDecoder.js
-│   │   └── wavEncoder.js
+│   │   ├── wavEncoder.js
+│   │   ├── zipReader.js
+│   │   └── zipWriter.js
 │   │ 
 │   ├── media/
+│   │   ├── cvlProcessor.js
 │   │   ├── helpers.js
 │   │   ├── imageProcessor.js
 │   │   ├── transcript.js
@@ -47,7 +57,8 @@ Cryption/
 │   │   │   ├── distortionControls.js
 │   │   │   ├── fileControls.js
 │   │   │   ├── gridControls.js
-│   │   │   └── modeControls.js
+│   │   │   ├── modeControls.js
+│   │   │   └── videoControls.js
 │   │   │
 │   │   ├── elements.js
 │   │   ├── fileHandler.js

@@ -1,5 +1,13 @@
 //   js/core/wavEncoder.js
 //   Int16 PCM samples → RIFF/WAVE Blob (mono, 16-bit)
+//
+//   The 44-byte header is written into its own ArrayBuffer and the sample
+//   data is referenced via a Uint8Array view of the Int16Array's underlying
+//   buffer. Blob concatenation holds references — it does not duplicate the
+//   sample bytes. For a 20 MB payload the samples are ~1.6 GB; the previous
+//   implementation copied that entire buffer into a fresh ArrayBuffer via
+//   `new Int16Array(buffer, 44).set(samples)`, doubling peak memory during
+//   WAV creation.
 
 /**
  * @param {Int16Array} samples
@@ -8,8 +16,10 @@
  */
 export function encodeWav(samples, sampleRate = 48000) {
   const dataSize = samples.length * 2;
-  const buffer = new ArrayBuffer(44 + dataSize);
-  const view = new DataView(buffer);
+
+  // Header only — 44 bytes.
+  const headerBuf = new ArrayBuffer(44);
+  const view = new DataView(headerBuf);
   const writeStr = (off, s) => {
     for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
   };
@@ -28,7 +38,13 @@ export function encodeWav(samples, sampleRate = 48000) {
   writeStr(36, 'data');
   view.setUint32(40, dataSize, true);
 
-  new Int16Array(buffer, 44).set(samples);
+  // Sample bytes as a Uint8Array view — references the samples' buffer
+  // (zero-copy; Blob concatenation does not duplicate it).
+  const sampleBytes = new Uint8Array(
+    samples.buffer,
+    samples.byteOffset,
+    samples.byteLength,
+  );
 
-  return new Blob([buffer], { type: 'audio/wav' });
+  return new Blob([headerBuf, sampleBytes], { type: 'audio/wav' });
 }
