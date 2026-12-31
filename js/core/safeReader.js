@@ -17,7 +17,7 @@
 
 /**
  * Read a byte range via arrayBuffer(), falling back to FileReader on
- * NotReadableError.
+ * NotReadableError
  *
  * @param {Blob} blob
  * @param {number} [start=0]
@@ -35,7 +35,7 @@ export async function safeRead(blob, start = 0, end = blob.size) {
 }
 
 /**
- * FileReader.readAsArrayBuffer() as a promise.
+ * FileReader.readAsArrayBuffer() as a promise
  *
  * @param {Blob} blob
  * @returns {Promise<ArrayBuffer>}

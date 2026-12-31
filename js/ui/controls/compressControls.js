@@ -1,6 +1,6 @@
 //   js/ui/controls/compressControls.js
 //   Wires the compress-mode quality slider. Updates the displayed value and
-//   the estimated output size. State.quality drives the JPEG encoder.
+//   the estimated output size. State.quality drives the JPEG encoder
 
 import { els } from '@/ui/elements.js';
 import { state } from '@/app/state.js';
@@ -19,7 +19,7 @@ export function initCompressControls() {
 
 /**
  * Rough estimate — quality% of the original size. Real output varies with
- * content; this gives the user a directional signal.
+ * content; this gives the user a directional signal
  */
 export function refreshEstimate() {
   if (!els.estSize) return;

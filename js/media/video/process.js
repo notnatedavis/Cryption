@@ -1,20 +1,16 @@
-//   js/media/videoProcessor.js
-//   Video processing — lossless container in, lossless container out, plus
-//   .cvl → .webm conversion for playable output.
+//   js/media/video/process.js
+//   Video → .cvl pipeline + single-frame wrapper
 //
 //   Input:  .cvl (lossless container) or .webm / .mp4 / etc. (any format the
 //           browser's <video> can decode).
 //   Output: .cvl — ZIP64 of PNG frames with inter-frame XOR diff.
 //
-//   cvlToWebm() decodes a .cvl frame-by-frame and re-encodes via MediaRecorder
-//   — a lossy but playable convenience output. Used by the transcript
-//   folder→video flow so the end user gets a viewable video without having
-//   to feed the .cvl back through Cryption.
+//   Frame permutation is delegated to imageProcessor.js's applyPermutation
+//   (identical canvas signature) — no local copy
 
 import {
   GRID_SIZE,
   DEFAULT_SOURCE_AT,
-  TOTAL_CELLS,
 } from '@/core/permutation.js';
 import { applyValueTransforms } from '@/core/distortion.js';
 import {
@@ -23,11 +19,12 @@ import {
   readLosslessVideoMeta,
   isLosslessVideo,
 } from '@/core/losslessVideo.js';
-import { loadVideo, loadVideoMeta, loadImage, seekVideo } from './helpers.js';
+import { loadVideo, loadVideoMeta, loadImage, seekVideo } from '@/media/helpers.js';
+import { applyPermutation } from '@/media/imageProcessor.js';
 import { logDebug } from '@/app/log.js';
 
 /**
- * Process a video blob into a lossless .cvl archive.
+ * Process a video blob into a lossless .cvl archive
  *
  * @param {Blob} blob
  * @param {object} [opts]
@@ -94,8 +91,11 @@ export async function processVideo(blob, opts = {}) {
 }
 
 /**
- * Wrap an image blob in a single-frame .cvl video.
- * Used when outputFormat = 'video' with an image input.
+ * Wrap an image blob in a single-frame .cvl video
+ * Used when outputFormat = 'video' with an image input
+ *
+ * @param {Blob} imageBlob
+ * @returns {Promise<Blob>}
  */
 export async function stillFrameVideo(imageBlob) {
   const img = await loadImage(imageBlob);
@@ -116,71 +116,12 @@ export async function stillFrameVideo(imageBlob) {
 }
 
 /**
- * Convert a .cvl lossless archive to a .webm video (lossy).
+ * Read video dimensions, fps and frame count without decoding pixels
  *
- * Decodes frames from the .cvl container one at a time and pipes them
- * through a canvas-backed MediaRecorder. The output plays in any modern
- * browser — the trade-off is that MediaRecorder encodes VP8/VP9 lossily,
- * so the result is not bit-identical to the .cvl source. Use the .cvl
- * itself when losslessness is required.
- *
- * @param {Blob} cvlBlob
- * @param {number} fps
- * @param {(percent: number) => void} [onProgress]  0–100
- * @returns {Promise<Blob>}
+ * @param {Blob} blob
+ * @param {string} filename
+ * @returns {Promise<{width: number, height: number, fps: number, duration?: number, totalFrames: number|null}>}
  */
-export async function cvlToWebm(cvlBlob, fps, onProgress) {
-  logDebug('video', 'cvlToWebm started', { fps });
-
-  let canvas = null, ctx = null;
-  let stream = null, recorder = null;
-  let mime = null;
-  const chunks = [];
-  let doneResolve;
-  const done = new Promise((r) => { doneResolve = r; });
-
-  let total = 0;
-
-  for await (const { imageData, index, total: t } of decodeLosslessVideo(cvlBlob)) {
-    if (!canvas) {
-      total = t;
-      canvas = document.createElement('canvas');
-      canvas.width = imageData.width;
-      canvas.height = imageData.height;
-      ctx = canvas.getContext('2d');
-      stream = canvas.captureStream(fps);
-      mime = pickMime();
-      recorder = new MediaRecorder(stream, { mimeType: mime });
-      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-      recorder.onstop = () => doneResolve(new Blob(chunks, { type: mime }));
-      recorder.start();
-      logDebug('video', 'cvlToWebm recorder started', {
-        width: canvas.width, height: canvas.height, mime,
-      });
-    }
-
-    ctx.putImageData(imageData, 0, 0);
-
-    if (onProgress && total) {
-      try { onProgress(((index + 1) / total) * 100); } catch { /* best-effort */ }
-    }
-
-    await new Promise((r) => setTimeout(r, 1000 / fps));
-  }
-
-  // Flush final frame
-  await new Promise((r) => setTimeout(r, 1000 / fps));
-
-  if (recorder) recorder.stop();
-  const blob = await done;
-  if (stream) stream.getTracks().forEach((t) => t.stop());
-
-  logDebug('video', 'cvlToWebm complete', { bytes: blob.size });
-  return blob;
-}
-
-// ----- Frame decoding -----
-
 async function getVideoInfo(blob, filename) {
   if (isLosslessVideo(filename)) {
     const meta = await readLosslessVideoMeta(blob);
@@ -203,6 +144,15 @@ async function getVideoInfo(blob, filename) {
   };
 }
 
+/**
+ * Yield ImageData frames from a .cvl or native video source
+ *
+ * @param {Blob} blob
+ * @param {string} filename
+ * @param {number} fps
+ * @param {{width: number, height: number}} info
+ * @returns {AsyncGenerator<ImageData>}
+ */
 async function* decodeFrames(blob, filename, fps, info) {
   if (isLosslessVideo(filename)) {
     for await (const { imageData } of decodeLosslessVideo(blob)) {
@@ -236,8 +186,19 @@ async function* decodeFrames(blob, filename, fps, info) {
   }
 }
 
-// ----- Per-frame processing -----
-
+/**
+ * Apply grid permutation + value transforms to a single frame. Frames
+ * whose dimensions are not multiples of GRID_SIZE are returned untouched
+ * (no valid tiling)
+ *
+ * @param {ImageData} imageData
+ * @param {object} opts
+ * @param {number[]} opts.sourceAt
+ * @param {'encrypt'|'decrypt'|'compress'|'none'} opts.mode
+ * @param {boolean} opts.invertColors
+ * @param {{type: string, amount: number}} opts.distortion
+ * @returns {ImageData}
+ */
 function processFrame(imageData, { sourceAt, mode, invertColors, distortion }) {
   const { width: w0, height: h0 } = imageData;
   const w = w0 - (w0 % GRID_SIZE);
@@ -278,50 +239,4 @@ function processFrame(imageData, { sourceAt, mode, invertColors, distortion }) {
   }
 
   return dstCtx.getImageData(0, 0, w, h);
-}
-
-// ----- Permutation (mirrors imageProcessor) -----
-
-function invert(arr) {
-  const inv = new Array(arr.length);
-  for (let i = 0; i < arr.length; i++) inv[arr[i]] = i;
-  return inv;
-}
-
-function applyPermutation(srcCtx, dstCtx, sourceAt, mode, w, h) {
-  const tileW = w / GRID_SIZE;
-  const tileH = h / GRID_SIZE;
-
-  if (mode === 'encrypt') {
-    const perm = invert(sourceAt);
-    for (let source = 0; source < TOTAL_CELLS; source++) {
-      const target = perm[source];
-      const sx = (source % GRID_SIZE) * tileW;
-      const sy = Math.floor(source / GRID_SIZE) * tileH;
-      const tx = (target % GRID_SIZE) * tileW;
-      const ty = Math.floor(target / GRID_SIZE) * tileH;
-      dstCtx.drawImage(srcCtx.canvas, sx, sy, tileW, tileH, tx, ty, tileW, tileH);
-    }
-  } else {
-    for (let pos = 0; pos < TOTAL_CELLS; pos++) {
-      const source = sourceAt[pos];
-      const sx = (pos % GRID_SIZE) * tileW;
-      const sy = Math.floor(pos / GRID_SIZE) * tileH;
-      const tx = (source % GRID_SIZE) * tileW;
-      const ty = Math.floor(source / GRID_SIZE) * tileH;
-      dstCtx.drawImage(srcCtx.canvas, sx, sy, tileW, tileH, tx, ty, tileW, tileH);
-    }
-  }
-}
-
-function pickMime() {
-  const candidates = [
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm',
-  ];
-  for (const m of candidates) {
-    if (MediaRecorder.isTypeSupported(m)) return m;
-  }
-  return 'video/webm';
 }

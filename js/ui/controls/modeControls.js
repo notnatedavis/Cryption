@@ -8,7 +8,7 @@
 //     - invalidate the last result (unless `silent`)
 //     - refresh the preview (mode changes affect whether permutation is applied)
 //
-//   Output-format changes invalidate the result and mirror `.active`.
+//   Output-format changes invalidate the result and mirror `.active`
 
 import { els } from '@/ui/elements.js';
 import { state } from '@/app/state.js';
@@ -24,7 +24,7 @@ export function initModeControls() {
   els.outputVideo.addEventListener('click', () => setOutputFormat('video'));
   els.outputAudio.addEventListener('click', () => setOutputFormat('audio'));
 
-  // Sync panel visibility to the initial button state.
+  // Sync panel visibility to the initial button state
   setMode(state.mode, { silent: true });
 }
 
@@ -47,7 +47,7 @@ function setMode(mode, { silent = false } = {}) {
   // Preview reflects whether permutation is applied — refresh so switching
   // between encrypt/decrypt (permuted) and compress/transcript (raw) is
   // visible immediately. Safe to call at init: refresh early-returns when no
-  // source has been cached yet.
+  // source has been cached yet
   refreshPreviewFromState();
 }
 

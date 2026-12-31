@@ -160,18 +160,18 @@ export async function processImage(file, opts = {}) {
 
   const img = await loadImage(file);
 
-  // Force crop to dimensions divisible by GRID_SIZE (top-left anchored).
+  // Force crop to dimensions divisible by GRID_SIZE (top-left anchored)
   const { w, h } = cropToDivisible(img.naturalWidth, img.naturalHeight);
   if (w === 0 || h === 0) throw new Error('Image too small to process');
 
-  // 1. Draw source into a cropped canvas.
+  // 1. Draw source into a cropped canvas
   const srcCanvas = document.createElement('canvas');
   srcCanvas.width = w;
   srcCanvas.height = h;
   const srcCtx = srcCanvas.getContext('2d');
   drawCropped(srcCtx, img, w, h);
 
-  // 2. Permute into destination canvas (encrypt / decrypt only).
+  // 2. Permute into destination canvas (encrypt / decrypt only)
   const dstCanvas = document.createElement('canvas');
   dstCanvas.width = w;
   dstCanvas.height = h;
@@ -184,7 +184,7 @@ export async function processImage(file, opts = {}) {
     dstCtx.drawImage(srcCanvas, 0, 0);
   }
 
-  // 3. Value transforms (invert + distortion) — mirrors app/preview.js.
+  // 3. Value transforms (invert + distortion) — mirrors app/preview.js
   const hasTransform = invertColors ||
     (distortion && distortion.type !== 'none');
   if (hasTransform) {
@@ -195,7 +195,7 @@ export async function processImage(file, opts = {}) {
     });
   }
 
-  // 4. Encode to Blob.
+  // 4. Encode to Blob
   return new Promise((resolve, reject) => {
     dstCanvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error('Failed to encode image'))),

@@ -48,7 +48,7 @@ export const STAGING_CHUNK_SIZE = 512 * 1024 * 1024;
 export const STAGING_MIN_CHUNK_SIZE = 32 * 1024 * 1024;
 
 /**
- * Feature-detect OPFS. Requires a secure context and navigator.storage.
+ * Feature-detect OPFS. Requires a secure context and navigator.storage
  *
  * @returns {boolean}
  */
@@ -59,7 +59,7 @@ export function isOPFSAvailable() {
 }
 
 /**
- * Stage a source File into OPFS under its original name.
+ * Stage a source File into OPFS under its original name
  *
  * Writes the source chunk-by-chunk to an OPFS entry named `file.name`.
  * Chunks are read via safeRead (arrayBuffer → FileReader fallback); if a
@@ -134,7 +134,7 @@ export async function stageFile(file, {
 }
 
 /**
- * Delete an OPFS entry. Best-effort — errors are swallowed.
+ * Delete an OPFS entry. Best-effort — errors are swallowed
  *
  * @param {string} name
  */

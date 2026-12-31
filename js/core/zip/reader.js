@@ -1,4 +1,4 @@
-//   js/core/zipReader.js
+//   js/core/zip/reader.js
 //   Minimal ZIP64 reader with random access via Blob.slice.
 //
 //   Reads the end-of-central-directory record to locate the central
@@ -8,16 +8,21 @@
 //   Blob.slice is lazy — the archive is never loaded whole. Only the
 //   EOCD, the central directory, and the specific entry being read are
 //   materialised. This keeps decode memory bounded to one entry at a time.
+//
+//   SIG_* constants are imported from headers.js — the same bytes the
+//   writer emits, so reader and writer stay in lockstep
 
-const SIG_EOCD    = [0x50, 0x4B, 0x05, 0x06];
-const SIG_EOCD64  = [0x50, 0x4B, 0x06, 0x06];
-const SIG_LOC64   = [0x50, 0x4B, 0x06, 0x07];
-const SIG_CENTRAL = [0x50, 0x4B, 0x01, 0x02];
+import {
+  SIG_EOCD,
+  SIG_EOCD64,
+  SIG_LOC64,
+  SIG_CENTRAL,
+} from './headers.js';
 
 const EOCD_SEARCH_WINDOW = 66000; // 22 + 65535 comment worst case
 
 /**
- * Raw DEFLATE decompress via DecompressionStream.
+ * Raw DEFLATE decompress via DecompressionStream
  *
  * @param {Uint8Array} data
  * @returns {Promise<Uint8Array>}
@@ -51,7 +56,7 @@ export class ZipReader64 {
   }
 
   /**
-   * Parse the EOCD + central directory. Must be awaited before reading.
+   * Parse the EOCD + central directory. Must be awaited before reading
    *
    * @returns {Promise<void>}
    */
@@ -102,7 +107,7 @@ export class ZipReader64 {
 
       // All field reads are relative to the START of this entry (offset) —
       // cdView spans the whole central directory, so `offset + N` is what
-      // gives the N-th field of the current entry.
+      // gives the N-th field of the current entry
       let compSize   = cdView.getUint32(offset + 20, true);
       let uncompSize = cdView.getUint32(offset + 24, true);
       let localOff   = cdView.getUint32(offset + 42, true);
@@ -160,7 +165,7 @@ export class ZipReader64 {
   }
 
   /**
-   * Read and decompress an entry.
+   * Read and decompress an entry
    *
    * @param {string} name
    * @returns {Promise<Uint8Array>}
@@ -187,6 +192,14 @@ export class ZipReader64 {
   }
 }
 
+/**
+ * Check whether `bytes` at `offset` begins with the given signature
+ *
+ * @param {Uint8Array} bytes
+ * @param {number} offset
+ * @param {number[]} sig
+ * @returns {boolean}
+ */
 function matchesSig(bytes, offset, sig) {
   for (let i = 0; i < sig.length; i++) {
     if (bytes[offset + i] !== sig[i]) return false;
@@ -194,6 +207,14 @@ function matchesSig(bytes, offset, sig) {
   return true;
 }
 
+/**
+ * Scan backwards for a classic EOCD whose declared comment length matches
+ * the trailing bytes exactly — disambiguates from random EOCD signatures
+ * occurring inside a comment or central directory
+ *
+ * @param {Uint8Array} tail  Trailing bytes of the archive
+ * @returns {number}  Byte offset into `tail`, or -1 if not found
+ */
 function findEOCD(tail) {
   for (let i = tail.length - 22; i >= 0; i--) {
     if (matchesSig(tail, i, SIG_EOCD)) {

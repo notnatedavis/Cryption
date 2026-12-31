@@ -53,20 +53,38 @@ Cryption/
 │   ├── ProjStructLOC.md
 │   └── ToDo.md
 │
+│
 ├── js/
 │   ├── app/
 │   │   ├── pipeline/
-│   │   │   ├── audio.js
+│   │   │   ├── transcript/
+│   │   │   │   ├── cvlMedia.js
+│   │   │   │   ├── cvlZip.js
+│   │   │   │   ├── imageText.js
+│   │   │   │   ├── index.js
+│   │   │   │   ├── shared.js
+│   │   │   │   └── videoZip.js
+│   │   │   │
+│   │   │   │   └── audio.js
+│   │   │   │
+│   │   ├── preview/
 │   │   │   ├── index.js
-│   │   │   └── transcript.js
+│   │   │   ├── playback.js
+│   │   │   ├── render.js
+│   │   │   └── state.js
 │   │   │
 │   │   ├── download.js
 │   │   ├── log.js
 │   │   ├── modemClient.js
-│   │   ├── preview.js
 │   │   └── state.js
 │   │
 │   ├── core/
+│   │   ├── zip/
+│   │   │   ├── headers.js
+│   │   │   ├── index.js
+│   │   │   ├── reader.js
+│   │   │   └── writer.js
+│   │   │
 │   │   ├── compositeBlob.js
 │   │   ├── distortion.js
 │   │   ├── fileSplitter.js
@@ -78,22 +96,29 @@ Cryption/
 │   │   ├── pngCodec.js
 │   │   ├── safeReader.js
 │   │   ├── wavDecoder.js
-│   │   ├── wavEncoder.js
-│   │   ├── zipReader.js
-│   │   └── zipWriter.js
-│   │ 
+│   │   └── wavEncoder.js
+│   │
 │   ├── media/
+│   │   ├── video/
+│   │   │   ├── index.js
+│   │   │   ├── process.js
+│   │   │   └── webm.js
+│   │   │ 
 │   │   ├── cvlProcessor.js
 │   │   ├── helpers.js
 │   │   ├── imageProcessor.js
-│   │   ├── transcript.js
-│   │   └── videoProcessor.js
+│   │   └── transcript.js
 │   │
 │   ├── ui/
 │   │   ├── controls/
+│   │   │   ├── file/
+│   │   │   │   ├── events.js
+│   │   │   │   ├── handler.js
+│   │   │   │   ├── helpers.js
+│   │   │   │   └── index.js
+│   │   │   │ 
 │   │   │   ├── compressControls.js
 │   │   │   ├── distortionControls.js
-│   │   │   ├── fileControls.js
 │   │   │   ├── gridControls.js
 │   │   │   ├── modeControls.js
 │   │   │   └── videoControls.js

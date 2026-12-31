@@ -32,7 +32,7 @@ export function invertPermutation(perm) {
 
 /**
  * sourceAt[position] = which source tile is at that position in the
- * default grid. This is what the interactive grid displays.
+ * default grid. This is what the interactive grid displays
  */
 export const DEFAULT_SOURCE_AT = invertPermutation(DEFAULT_PERMUTATION);
 

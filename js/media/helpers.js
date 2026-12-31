@@ -11,7 +11,8 @@
 //   The pipeline does this at end of processing.
 
 /**
- * Decode an image File/Blob into an HTMLImageElement.
+ * Decode an image File/Blob into an HTMLImageElement
+ * 
  * @param {Blob} blob
  * @returns {Promise<HTMLImageElement>}
  */
@@ -29,9 +30,9 @@ export function loadImage(blob) {
 }
 
 /**
- * Decode a video File/Blob into an HTMLVideoElement ready to draw.
+ * Decode a video File/Blob into an HTMLVideoElement ready to draw
  * Resolves once metadata is available; the first frame decodes after
- * the caller awaits `seekVideo(video, 0)`.
+ * the caller awaits `seekVideo(video, 0)`
  *
  * @param {Blob} blob
  * @returns {Promise<HTMLVideoElement>}
@@ -55,7 +56,8 @@ export function loadVideo(blob) {
 }
 
 /**
- * Lightweight metadata read — does not keep the object URL alive.
+ * Lightweight metadata read — does not keep the object URL alive
+ * 
  * @param {Blob} blob
  * @returns {Promise<{width: number, height: number, duration: number}>}
  */
@@ -84,8 +86,8 @@ export function loadVideoMeta(blob) {
 }
 
 /**
- * Seek a video element to `time` (seconds) and resolve once seeked.
- * No-ops when the element already has a decoded frame at that time.
+ * Seek a video element to `time` (seconds) and resolve once seeked
+ * No-ops when the element already has a decoded frame at that time
  *
  * @param {HTMLVideoElement} video
  * @param {number} time
